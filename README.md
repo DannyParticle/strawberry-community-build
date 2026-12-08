@@ -1,0 +1,182 @@
+# Strawberry Music Player — 社区构建版（Windows）
+
+> **⚠️ 这是非官方社区构建，与 Strawberry 官方、作者 Jonas Kvinge 无关。**
+> 上游项目：<https://github.com/strawberrymusicplayer/strawberry> · 官网：<https://www.strawberrymusicplayer.org/>
+
+Strawberry 是一款面向音乐收藏者与发烧友的开源音乐播放器和曲库管理器，C++ / Qt 6 / GStreamer 编写，GPL-3.0-or-later 授权。
+
+本仓库提供在 Windows 上**从源码自行编译**的 1.2.31 版本，并附带若干本地化改进（见[相对上游的改动](#相对上游的改动)）。
+
+---
+
+## 下载
+
+| 文件 | 说明 |
+|---|---|
+| `StrawberrySetup-1.2.31-win64.exe` | **安装版** —— 装到用户目录，带开始菜单/桌面快捷方式和卸载器，**不需要管理员权限** |
+| `Strawberry-1.2.31-win64-portable.zip` | **绿色版** —— 解压即用，不做任何系统改动 |
+
+两个包都包含完整的运行时（Qt6、GStreamer 及解码插件）、中文界面翻译，以及内置字体。
+
+---
+
+## ⚠️ 注意事项（请务必阅读）
+
+### 1. 没有数字签名，SmartScreen 会弹框
+
+编译产物**没有代码签名证书**。首次双击时 Windows Defender SmartScreen 会显示「Windows 已保护你的电脑」，点 **「仍要运行」** 即可。
+
+这是**所有自编译未签名软件的正常现象**，不代表程序有问题。如果你介意，可以在本地自签名并把证书加入「受信任的发布者」，或在 Windows 安全中心调整「检查应用和文件」设置（**代价是系统对其他未知软件也不再拦截，请自行权衡**）。
+
+### 2. 这是自编译版本，请自行判断风险
+
+- 你可以完整复现本构建过程（见[构建说明](#构建说明)），源码来自上游官方 release tarball
+- **建议你自行审计源码后再使用**，不要直接信任第三方编译的二进制
+- 上游官网也明确提示：只应从官方渠道获取 Strawberry，其他来源可能被篡改
+
+### 3. 隐私与数据
+
+**程序目录本身不包含任何用户数据**，已逐项核验：打包文件中没有 `.db` / `.ini` / `.log` / 凭据 / 令牌等任何用户痕迹。
+
+运行后 Strawberry 会在**系统**中创建以下数据（安装版卸载时**默认保留**，以免误删你的音乐库）：
+
+| 位置 | 内容 | 如何彻底清除 |
+|---|---|---|
+| `HKCU\Software\strawberry\Strawberry` | 全部设置；若你登录过流媒体服务，其中含**账号令牌/会话密钥** | 删除该注册表项 |
+| `%LOCALAPPDATA%\strawberry\` | 曲库数据库、播放列表 | 删除该目录 |
+| `%LOCALAPPDATA%\Temp\strawberry\` | 网络缓存（专辑封面、歌词等） | 删除该目录 |
+
+**如果你要把这份安装包/绿色版分发给别人**，请确认上面三处不在你的打包范围内（本仓库的两个包都已确认干净）。
+
+### 4. 源码中含上游的 API 凭据
+
+上游官方源码包 `strawberry-1.2.31.tar.xz` 中自带 `src/apicredentials.h`，其中包含 Last.fm / Spotify / Tidal / Genius / Discogs / Musixmatch 等服务的 API 凭据，另有一个**明文的** `API_CREDENTIALS_ENCRYPTION_KEY`（其余凭据用它加密）。
+
+- 这是上游为了让你能直接使用这些在线服务而随源码分发的，**官方二进制中同样包含**
+- **本仓库已把 `apicredentials.h` 加入 `.gitignore`，不会上传到 GitHub**
+- 如果你要公开发布源码，请同样排除该文件
+
+### 5. 内置字体的授权
+
+绿色版/安装版内附以下字体，放在 `fonts\` 目录，**仅 Strawberry 使用，不写入系统字体库**：
+
+| 字体 | 授权 | 来源 |
+|---|---|---|
+| 霞鹜文楷（LXGW WenKai） | [SIL OFL 1.1](https://github.com/lxgw/LxgwWenKai/blob/main/LICENSE) | lxgw/LxgwWenKai v1.530 |
+| MiSans | [MiSans 字体许可](https://hyperos.mi.com/font/)（小米，免费商用） | GitHub 转存 |
+| HarmonyOS Sans SC | [HarmonyOS Sans 免费字体许可](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/harmonyos-sans-font)（华为） | GitHub 转存 |
+| Ubuntu / Ubuntu Mono | [Ubuntu Font Licence 1.0](https://ubuntu.com/legal/font-licence) | google/fonts |
+
+MiSans 与 HarmonyOS Sans 官方下载页需要交互流程，此处使用第三方转存镜像，**字体版权仍归原厂**。若你在意来源，可从官网下载后替换 `fonts\` 下的同名文件。
+
+### 6. 相对官方版本的功能差异
+
+- **未启用**：MTP 设备同步、iPod classic 支持、QtSparkle 自动更新
+- **自动更新不可用**：上游的更新源指向 Patreon 赞助页，连官方版的「检查更新」都无法下载。更新本构建需要重新编译
+- 流媒体服务（Tidal / Spotify / Qobuz / Subsonic / Plex / Jellyfin）正常启用
+
+---
+
+## 相对上游的改动
+
+以下是对上游 1.2.31 源码的修改，按 GPL-3.0 §5a 要求在此声明。完整 diff 见 `patches/` 目录。
+
+| 改动 | 原因 |
+|---|---|
+| `dist/windows/app.manifest` + `windres.rc.in` | **新增 application manifest**（PerMonitorV2 DPI 感知、Common Controls v6、UTF-8 代码页、长路径）。原构建无 manifest，Windows 在 125%/150% 缩放下位图拉伸窗口导致**界面发虚**，任务栏图标异常 |
+| `src/main.cpp` | 单实例检测失败时不再静默退出。原逻辑在「检测到已有实例」但「联系不上」时直接 `return 0`，导致**点图标毫无反应** |
+| `src/core/fontsettings.*`（新增） | 字体设置读取与应用 |
+| `src/settings/appearancesettingspage.*` | 新增「字体」设置分组：全局/播放列表/收藏库，各分西文与中文字体 + 字号，实时预览 |
+| `src/constants/appearancesettings.h` | 新增字体设置键 |
+| `src/main.cpp` / `playlistview.cpp` / `collectionview.cpp` | 启动时应用对应字体 |
+| `data/style/strawberry.css` | 修正资源 URL 少斜杠、`background-repeat: none` 非法值，修复**草莓背景图不显示** |
+| `src/constants/mainwindowsettings.h` | 赞助提示默认不再弹出 |
+| `src/plugins/*`（新增） | **插件系统**：接口 + 加载器 + 「插件 → 插件管理器」菜单 |
+
+字体采用 Qt 的 `QFont::setFamilies()` 回退链实现**中西文分别指定**，**不修改字重**，不会把常规体合成为伪粗体。
+
+---
+
+## 使用
+
+### 字体
+
+设置 → 外观 → 字体：
+
+- 每行 **[启用] [西文字体] [中文字体] [字号]**，不勾选 = 跟随系统默认
+- 调节时实时预览，保存即生效（含已打开的列表），无需重启
+- 中西文按字符分别匹配，字重保持原样
+
+### 插件
+
+把插件 DLL 放进 `plugins\` 目录，重启 Strawberry 即加载。接口见 `src/plugins/strawberryplugin.h`，内含可直接抄的最小示例：
+
+```cpp
+#include "plugins/strawberryplugin.h"
+
+class MyPlugin : public QObject, public StrawberryPlugin {
+  Q_OBJECT
+  Q_PLUGIN_METADATA(IID "org.strawberrymusicplayer.StrawberryPlugin/1.0" FILE "myplugin.json")
+  Q_INTERFACES(StrawberryPlugin)
+ public:
+  QString Name() const override        { return QStringLiteral("我的插件"); }
+  QString Description() const override { return QStringLiteral("它做什么。"); }
+  QString Version() const override     { return QStringLiteral("1.0"); }
+  bool Initialize(Application *app) override { Q_UNUSED(app); return true; }
+  void Shutdown() override             {}
+};
+```
+
+**设计要点**：插件加载失败只记日志、**绝不阻塞主程序启动**；`plugins\` 目录不存在也不报错。菜单「插件 → 插件管理器」可查看已加载插件与状态。
+
+新增功能做成插件即可，无需重新编译 Strawberry 本体。
+
+---
+
+## 构建说明
+
+构建环境：Windows x64，MSYS2 UCRT64 工具链（gcc 16.2 / Qt 6.12 / GStreamer 1.28）。
+
+**两个必须遵守的环境约束**（否则编译/链接会失败）：
+
+1. **工具链与构建树必须放在纯 ASCII 路径** —— MinGW 的 `as.exe` / `ld.exe` 无法处理非 ASCII 路径（会把中文变 `?????`）
+2. **构建进程必须能写入工作区** —— 若在受限沙箱中构建，需用 `subst` 把工作区映射成盘符
+
+```
+# 依赖（MSYS2 UCRT64）
+pacman -S mingw-w64-ucrt-x86_64-toolchain \
+          mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-qt6-tools \
+          mingw-w64-ucrt-x86_64-gstreamer mingw-w64-ucrt-x86_64-gst-plugins-base \
+          mingw-w64-ucrt-x86_64-gst-plugins-good mingw-w64-ucrt-x86_64-gst-plugins-ugly \
+          mingw-w64-ucrt-x86_64-taglib mingw-w64-ucrt-x86_64-sqlite3 \
+          mingw-w64-ucrt-x86_64-uchardet mingw-w64-ucrt-x86_64-chromaprint \
+          mingw-w64-ucrt-x86_64-icu mingw-w64-ucrt-x86_64-openssl \
+          mingw-w64-ucrt-x86_64-boost mingw-w64-ucrt-x86_64-fftw \
+          mingw-w64-ucrt-x86_64-libebur128 mingw-w64-ucrt-x86_64-kdsingleapplication \
+          mingw-w64-ucrt-x86_64-sparsehash mingw-w64-ucrt-x86_64-libcdio
+
+# Windows 上 getopt_long 需要宽字符版本（mingw-w64 的窄字符版不兼容），
+# 使用 nanoporetech/getopt-win32（LGPL-3.0）编译成 libgetopt.dll
+
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -Dgetopt_DIR=<getopt的CMake配置目录> \
+      -DENABLE_MTP=OFF -DENABLE_GPOD=OFF -DENABLE_QTSPARKLE=OFF
+cmake --build build --parallel
+```
+
+打包脚本见 `scripts/` 目录：`deploy.ps1`（组装运行时）、`strawberry-installer.nsi`（NSIS 安装脚本）。
+
+---
+
+## 许可
+
+Strawberry 以 **GPL-3.0-or-later** 授权，详见 `LICENSE`。
+
+**再分发义务**（GPLv3 §6）：若你分发本构建的二进制，必须同时提供对应的完整源代码 —— 即上游 1.2.31 源码、本仓库的改动与构建脚本。仅上传 exe 而不提供源码属于违规。
+
+依赖组件的许可证清单请见 `LICENSES.md`。其中特别注意：
+
+- **`a52dec` 为 GPL-2.0-only，与 GPL-3.0 不兼容** —— 公开分发时建议移除 `libgsta52dec.dll`（AC3 解码）
+- `libx264` 授权标注为 `custom`（GPL-2+ / 商业双授权），公开分发前请自行核实
+
+**商标**：GPL 不授予商标权。使用「Strawberry」名称与图标时请标明是**非官方社区构建**，避免造成官方出品的误解。

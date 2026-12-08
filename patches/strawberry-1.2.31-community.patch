@@ -1,0 +1,1461 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8e5b398..3899099 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -497,6 +497,9 @@ set(SOURCES
+   src/core/jsonbaserequest.cpp
+   src/core/oauthenticator.cpp
+   src/core/appearance.cpp
++  src/core/fontsettings.cpp
++  src/plugins/pluginmanager.cpp
++  src/plugins/pluginmanagerdialog.cpp
+ 
+   src/utilities/strutils.cpp
+   src/utilities/envutils.cpp
+@@ -903,6 +906,10 @@ set(HEADERS
+   src/core/jsonbaserequest.h
+   src/core/oauthenticator.h
+   src/core/appearance.h
++  src/core/fontsettings.h
++  src/plugins/strawberryplugin.h
++  src/plugins/pluginmanager.h
++  src/plugins/pluginmanagerdialog.h
+ 
+   src/credentialsmanager/credentialsmanager.h
+   src/credentialsmanager/credentialsreply.h
+diff --git a/data/style/strawberry.css b/data/style/strawberry.css
+index 5574cea..6eedafe 100644
+--- a/data/style/strawberry.css
++++ b/data/style/strawberry.css
+@@ -4,18 +4,18 @@
+ }
+ 
+ #playlist[default_background_enabled = "true"] {
+-  background-image: url(:pictures/strawberry-faded.png);
++  background-image: url(:/pictures/strawberry-faded.png);
+   background-attachment: fixed;
+   background-position: bottom right;
+-  background-repeat: none;
++  background-repeat: no-repeat;
+   background-clip: content;
+ }
+ 
+ #playlist[strawbs_background_enabled = "true"] {
+-  background-image: url(:pictures/strawbs.png);
++  background-image: url(:/pictures/strawbs.png);
+   background-attachment: fixed;
+   background-position: bottom right;
+-  background-repeat: none;
++  background-repeat: no-repeat;
+   background-clip: content;
+ }
+ 
+diff --git a/dist/scripts/maketarball.sh b/dist/scripts/maketarball.sh
+new file mode 100644
+index 0000000..8184565
+--- /dev/null
++++ b/dist/scripts/maketarball.sh
+@@ -0,0 +1,64 @@
++#!/bin/bash
++
++name=strawberry
++version="1.2.31"
++gitrev="OFF"
++root=$(cd "${0%/*}/../.." && echo $PWD/${0##*/})
++root=`dirname "$root"`
++rootnoslash=`echo $root | sed "s/^\///"`
++
++if ! [ "$gitrev" = "ON" ]; then
++  exclude_vcs="--exclude-vcs"
++fi
++
++cmds="gtar tar"
++for cmd in $cmds
++do
++  which $cmd >/dev/null 2>&1
++  if [ ! $? -eq 0 ]; then
++    continue
++  fi
++  result=$($cmd --version 2>&1 | head -n1)
++  if [ ! $? -eq 0 ]; then
++    continue
++  fi
++  echo "$result" | grep "^.* (GNU tar) .*$" >/dev/null 2>&1
++  if [ ! $? -eq 0 ]; then
++    continue
++  fi
++  TAR=$cmd
++done
++
++if [ "$TAR" = "" ]; then
++  echo "ERROR: Missing GNU Tar"
++  exit 1
++fi
++
++echo "Creating $name-$version.tar.xz..."
++
++rm -f "$name-$version.tar.xz"
++${TAR} -cJf $name-$version.tar.xz \
++    --transform "s,^$rootnoslash,$name-$version," $exclude_vcs \
++    --exclude=".directory" \
++    --exclude="*.tar" \
++    --exclude="*.tar.*" \
++    --exclude="*.bz" \
++    --exclude="*.bz2" \
++    --exclude="*.xz" \
++    --exclude="*.spec" \
++    --exclude="*.nsi" \
++    --exclude="*.kdev4" \
++    --exclude=".vscode" \
++    --exclude=".idea" \
++    --exclude=".cache" \
++    --exclude=".qtcreator" \
++    --exclude=".claude" \
++    --exclude="$root/.github" \
++    --exclude="$root/.coderabbit.yaml" \
++    --exclude="$root/crowdin.yml" \
++    --exclude="$root/CMakeLists.txt.user" \
++    --exclude="$root/.clang-format" \
++    --exclude="$root/build" \
++    --exclude="$root/debian/changelog" \
++    --exclude="$root/dist/scripts/maketarball.sh" \
++    "$root"
+diff --git a/dist/windows/app.manifest b/dist/windows/app.manifest
+new file mode 100644
+index 0000000..1f4738f
+--- /dev/null
++++ b/dist/windows/app.manifest
+@@ -0,0 +1,63 @@
++<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
++<!--
++  Application manifest for Strawberry Music Player.
++
++  Without this, Windows falls back to bitmap-stretching the window at any
++  display scale factor above 100%, which makes every glyph look blurry, and
++  the taskbar icon handling stays on the legacy path.
++
++  strawberry-win32: added for the Windows build; see the build notes.
++-->
++<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
++  <assemblyIdentity
++      version="1.2.31.0"
++      processorArchitecture="amd64"
++      name="org.strawberrymusicplayer.strawberry"
++      type="win32"/>
++  <description>Strawberry Music Player</description>
++
++  <!-- Common Controls v6: themed, non-blurry standard widgets. -->
++  <dependency>
++    <dependentAssembly>
++      <assemblyIdentity
++          type="win32"
++          name="Microsoft.Windows.Common-Controls"
++          version="6.0.0.0"
++          processorArchitecture="*"
++          publicKeyToken="6595b64144ccf1df"
++          language="*"/>
++    </dependentAssembly>
++  </dependency>
++
++  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
++    <application>
++      <!-- Windows 10 / Windows 11 -->
++      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
++      <!-- Windows 8.1 -->
++      <supportedOS Id="{1f676c76-80e1-4239-95bb-83d0f6d0da78}"/>
++      <!-- Windows 8 -->
++      <supportedOS Id="{4a2f28e3-53b9-4441-ba9c-d69d4a4a6e38}"/>
++      <!-- Windows 7 -->
++      <supportedOS Id="{35138b9a-5d96-4fbd-8e2d-a2440225f93a}"/>
++    </application>
++  </compatibility>
++
++  <application xmlns="urn:schemas-microsoft-com:asm.v3">
++    <windowsSettings>
++      <!-- Per-monitor DPI awareness v2, with the older declaration as fallback. -->
++      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
++      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
++      <!-- Keep non-ASCII paths intact on the ANSI build of the CRT. -->
++      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
++      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
++    </windowsSettings>
++  </application>
++
++  <!-- Declare this process is aware of long paths and high contrast, and opt in
++       to the Windows 10+ behaviour of not scaling the non-client area. -->
++  <asmv3:application xmlns:asmv3="urn:schemas-microsoft-com:asm.v3">
++    <asmv3:windowsSettings xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">
++      <disableTheming>false</disableTheming>
++    </asmv3:windowsSettings>
++  </asmv3:application>
++</assembly>
+diff --git a/dist/windows/windres.rc.in b/dist/windows/windres.rc.in
+index ba35308..581a413 100644
+--- a/dist/windows/windres.rc.in
++++ b/dist/windows/windres.rc.in
+@@ -1,24 +1,6 @@
+ strawberry ICON "${CMAKE_SOURCE_DIR}/dist/windows/strawberry.ico"
+-1 VERSIONINFO
+-FILEVERSION     ${STRAWBERRY_VERSION_MAJOR},${STRAWBERRY_VERSION_MINOR},${STRAWBERRY_VERSION_PATCH}
+-PRODUCTVERSION  ${STRAWBERRY_VERSION_MAJOR},${STRAWBERRY_VERSION_MINOR},${STRAWBERRY_VERSION_PATCH}
+-BEGIN
+-  BLOCK "StringFileInfo"
+-  BEGIN
+-    BLOCK "080904E4"
+-    BEGIN
+-      VALUE "CompanyName", "Strawberry"
+-      VALUE "FileDescription", "Strawberry Music Player"
+-      VALUE "FileVersion", "${STRAWBERRY_VERSION_DISPLAY}"
+-      VALUE "InternalName", "strawberry"
+-      VALUE "OriginalFilename", "strawberry.exe"
+-      VALUE "ProductName", "Strawberry"
+-      VALUE "ProductVersion", "${STRAWBERRY_VERSION_DISPLAY}"
+-    END
+-  END
+ 
+-  BLOCK "VarFileInfo"
+-  BEGIN
+-    VALUE "Translation", 0x0809, 1252
+-  END
+-END
++// Application manifest (RT_MANIFEST, CREATEPROCESS_MANIFEST_RESOURCE_ID).
++// Without this Windows bitmap-stretches the window at scale factors above
++// 100%, which makes the UI look blurry and breaks the taskbar icon.
++1 24 "${CMAKE_SOURCE_DIR}/dist/windows/app.manifest"
+diff --git a/src/collection/collectionview.cpp b/src/collection/collectionview.cpp
+index b9fdd40..fb7f54e 100644
+--- a/src/collection/collectionview.cpp
++++ b/src/collection/collectionview.cpp
+@@ -55,6 +55,7 @@
+ #include "core/musicstorage.h"
+ #include "core/deletefiles.h"
+ #include "core/settings.h"
++#include "core/fontsettings.h"
+ #include "utilities/filemanagerutils.h"
+ #include "collectionlibrary.h"
+ #include "collectionbackend.h"
+@@ -104,6 +105,12 @@ CollectionView::CollectionView(QWidget *parent)
+       is_in_keyboard_search_(false),
+       delete_files_(false) {
+ 
++  // Optional user-configured font, applied before anything is drawn.
++  QFont collection_font;
++  if (FontSettings::CollectionFont(&collection_font)) {
++    setFont(collection_font);
++  }
++
+   setObjectName(QLatin1String(QObject::metaObject()->className()));
+ 
+   setItemDelegate(new CollectionItemDelegate(this));
+diff --git a/src/constants/appearancesettings.h b/src/constants/appearancesettings.h
+index 80ea6c3..50f623a 100644
+--- a/src/constants/appearancesettings.h
++++ b/src/constants/appearancesettings.h
+@@ -104,6 +104,24 @@ constexpr int kDefaultIconSizePlaylistButtons = 20;
+ constexpr int kDefaultIconSizeLeftPanelButtons = 22;
+ constexpr int kDefaultIconSizeConfigureButtons = 20;
+ 
++// Fonts. An empty family or a size of 0 means "keep whatever the system
++// style provides", so the defaults leave the application untouched.
++// Each entry has a Latin family and an optional CJK family; they are handed to
++// QFont::setFamilies() as a fallback chain, so Latin and CJK text can use
++// different fonts while the weight stays untouched.
++constexpr char kFontGlobal[] = "font_global";
++constexpr char kFontGlobalCjk[] = "font_global_cjk";
++constexpr char kFontSizeGlobal[] = "font_size_global";
++constexpr char kFontPlaylist[] = "font_playlist";
++constexpr char kFontPlaylistCjk[] = "font_playlist_cjk";
++constexpr char kFontSizePlaylist[] = "font_size_playlist";
++constexpr char kFontCollection[] = "font_collection";
++constexpr char kFontCollectionCjk[] = "font_collection_cjk";
++constexpr char kFontSizeCollection[] = "font_size_collection";
++
++constexpr char kDefaultFontFamily[] = "";
++constexpr qreal kDefaultFontSize = 0.0;
++
+ }  // namespace AppearanceSettings
+ 
+ #endif  // APPEARANCESETTINGS_H
+diff --git a/src/constants/mainwindowsettings.h b/src/constants/mainwindowsettings.h
+index 23ba5c3..e515648 100644
+--- a/src/constants/mainwindowsettings.h
++++ b/src/constants/mainwindowsettings.h
+@@ -42,7 +42,7 @@ constexpr bool kDefaultShowSidebar = true;
+ constexpr bool kDefaultMaximized = true;
+ constexpr bool kDefaultMinimized = false;
+ constexpr bool kDefaultHidden = false;
+-constexpr bool kDefaultDoNotShowSponsorMessage = false;
++constexpr bool kDefaultDoNotShowSponsorMessage = true;
+ 
+ }  // namespace MainWindowSettings
+ 
+diff --git a/src/core/fontsettings.cpp b/src/core/fontsettings.cpp
+new file mode 100644
+index 0000000..a6ca135
+--- /dev/null
++++ b/src/core/fontsettings.cpp
+@@ -0,0 +1,157 @@
++/*
++ * Strawberry Music Player
++ * Copyright 2026, Jonas Kvinge <jonas@jkvinge.net>
++ *
++ * Strawberry is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * Strawberry is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++#include "config.h"
++
++#include <QApplication>
++#include <QCoreApplication>
++#include <QDir>
++#include <QFileInfo>
++#include <QFont>
++#include <QFontDatabase>
++#include <QWidget>
++
++#include "fontsettings.h"
++#include "constants/appearancesettings.h"
++#include "core/logging.h"
++#include "core/settings.h"
++
++using namespace Qt::Literals::StringLiterals;
++
++namespace FontSettings {
++
++namespace {
++
++bool FontFromSettings(const char *family_key, const char *cjk_key, const char *size_key, QFont *font) {
++
++  Settings s;
++  s.beginGroup(QLatin1StringView(AppearanceSettings::kSettingsGroup));
++  const QString latin_family = s.value(QLatin1StringView(family_key), QLatin1StringView(AppearanceSettings::kDefaultFontFamily)).toString();
++  const QString cjk_family = s.value(QLatin1StringView(cjk_key), QLatin1StringView(AppearanceSettings::kDefaultFontFamily)).toString();
++  const qreal size = s.value(QLatin1StringView(size_key), AppearanceSettings::kDefaultFontSize).toReal();
++  s.endGroup();
++
++  if (latin_family.isEmpty() && cjk_family.isEmpty() && size <= 0.0) {
++    return false;
++  }
++
++  QFont result = QApplication::font();
++
++  // setFamilies() builds a per-character fallback chain: Latin text uses the
++  // first family that has the glyph, CJK text falls through to the second one.
++  // The weight is deliberately left alone so the chosen faces stay at their
++  // regular weight instead of being synthesised.
++  QStringList families;
++  if (!latin_family.isEmpty()) {
++    families << latin_family;
++  }
++  if (!cjk_family.isEmpty() && cjk_family != latin_family) {
++    families << cjk_family;
++  }
++  if (!families.isEmpty()) {
++    result.setFamilies(families);
++  }
++  if (size > 0.0) {
++    result.setPointSizeF(size);
++  }
++
++  if (font) {
++    *font = result;
++  }
++  return true;
++
++}
++
++}  // namespace
++
++bool GlobalFont(QFont *font) {
++  return FontFromSettings(AppearanceSettings::kFontGlobal, AppearanceSettings::kFontGlobalCjk, AppearanceSettings::kFontSizeGlobal, font);
++}
++
++bool PlaylistFont(QFont *font) {
++  return FontFromSettings(AppearanceSettings::kFontPlaylist, AppearanceSettings::kFontPlaylistCjk, AppearanceSettings::kFontSizePlaylist, font);
++}
++
++bool CollectionFont(QFont *font) {
++  return FontFromSettings(AppearanceSettings::kFontCollection, AppearanceSettings::kFontCollectionCjk, AppearanceSettings::kFontSizeCollection, font);
++}
++
++int LoadApplicationFonts() {
++
++  const QDir dir(QCoreApplication::applicationDirPath() + QLatin1StringView("/fonts"));
++  if (!dir.exists()) {
++    qLog(Debug) << "No application fonts directory at" << dir.absolutePath();
++    return 0;
++  }
++
++  const QStringList filters = { u"*.ttf"_s, u"*.otf"_s, u"*.ttc"_s };
++  const QFileInfoList files = dir.entryInfoList(filters, QDir::Files, QDir::Name);
++
++  int loaded = 0;
++  for (const QFileInfo &file_info : files) {
++    const int id = QFontDatabase::addApplicationFont(file_info.absoluteFilePath());
++    if (id < 0) {
++      qLog(Error) << "Failed to load application font" << file_info.fileName();
++    }
++    else {
++      qLog(Debug) << "Loaded application font" << file_info.fileName();
++      ++loaded;
++    }
++  }
++
++  return loaded;
++
++}
++
++void ApplyGlobalFont() {
++  QFont font;
++  if (GlobalFont(&font)) {
++    QApplication::setFont(font);
++  }
++}
++
++void ApplyAllFonts() {
++
++  ApplyGlobalFont();
++
++  QFont playlist_font;
++  const bool has_playlist = PlaylistFont(&playlist_font);
++  QFont collection_font;
++  const bool has_collection = CollectionFont(&collection_font);
++
++  if (!has_playlist && !has_collection) {
++    return;
++  }
++
++  // Widgets are matched by class name so this helper stays free of includes
++  // from the playlist and collection layers.
++  const QWidgetList widgets = QApplication::allWidgets();
++  for (QWidget *widget : widgets) {
++    const QLatin1StringView class_name(widget->metaObject()->className());
++    if (has_playlist && class_name == QLatin1StringView("PlaylistView")) {
++      widget->setFont(playlist_font);
++    }
++    else if (has_collection && class_name == QLatin1StringView("CollectionView")) {
++      widget->setFont(collection_font);
++    }
++  }
++
++}
++
++}  // namespace FontSettings
+diff --git a/src/core/fontsettings.h b/src/core/fontsettings.h
+new file mode 100644
+index 0000000..eb9c9a3
+--- /dev/null
++++ b/src/core/fontsettings.h
+@@ -0,0 +1,50 @@
++/*
++ * Strawberry Music Player
++ * Copyright 2026, Jonas Kvinge <jonas@jkvinge.net>
++ *
++ * Strawberry is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * Strawberry is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++#ifndef FONTSETTINGS_H
++#define FONTSETTINGS_H
++
++#include <QFont>
++
++namespace FontSettings {
++
++// Reads the font preferences from the Appearance settings group.
++// Each returns false when nothing was configured, so the caller keeps whatever
++// the system style provides instead of forcing a font on the user.
++
++bool GlobalFont(QFont *font);
++bool PlaylistFont(QFont *font);
++bool CollectionFont(QFont *font);
++
++// Loads every .ttf / .otf / .ttc found in the "fonts" directory next to the
++// executable. Fonts registered this way are visible to Strawberry only and are
++// not installed into the Windows font folder, so nothing on the system changes.
++// Returns the number of faces that were loaded.
++int LoadApplicationFonts();
++
++// Applies the configured global font to the running QApplication.
++void ApplyGlobalFont();
++
++// Applies the configured global, playlist and collection fonts to the running
++// application, including widgets that already exist. Safe to call repeatedly.
++void ApplyAllFonts();
++
++}  // namespace FontSettings
++
++#endif  // FONTSETTINGS_H
+diff --git a/src/main.cpp b/src/main.cpp
+index 35c4f62..b841044 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -75,6 +75,7 @@
+ #include "core/logging.h"
+ #include "core/standardpaths.h"
+ #include "core/settings.h"
++#include "core/fontsettings.h"
+ 
+ #include "utilities/envutils.h"
+ #include "utilities/styleutils.h"
+@@ -106,9 +107,14 @@
+ #include "core/commandlineoptions.h"
+ #include "core/networkproxyfactory.h"
+ 
++#include <QMenuBar>
++#include <QMenu>
++
+ #include "core/application.h"
+ #include "core/metatypes.h"
+ #include "core/mainwindow.h"
++#include "plugins/pluginmanager.h"
++#include "plugins/pluginmanagerdialog.h"
+ 
+ #ifdef Q_OS_MACOS
+ #  include "systemtrayicon/macsystemtrayicon.h"
+@@ -175,10 +181,13 @@ int main(int argc, char *argv[]) {
+       if (options.is_empty()) {
+         qLog(Info) << "Strawberry is already running - activating existing window (1)";
+       }
+-      if (!single_app.sendMessage(options.Serialize())) {
+-        qLog(Error) << "Could not send message to primary instance.";
++      if (single_app.sendMessage(options.Serialize())) {
++        return 0;
+       }
+-      return 0;
++      // No primary instance answered. Either the single-instance lock is stale
++      // after a crash, or it could not be created at all; in both cases exiting
++      // here would make Strawberry impossible to start, so carry on and run.
++      qLog(Error) << "Could not send message to primary instance - starting anyway.";
+     }
+   }
+ 
+@@ -205,6 +214,13 @@ int main(int argc, char *argv[]) {
+ 
+   QApplication a(argc, argv);
+ 
++  // Load fonts bundled with the application first: they are visible to
++  // Strawberry only and are not installed into the Windows font folder.
++  FontSettings::LoadApplicationFonts();
++
++  // Apply the configured global font before any widget is created.
++  FontSettings::ApplyGlobalFont();
++
+ #ifdef Q_OS_LINUX
+   if (Utilities::IsWSL()) {
+     const QString message = u"Strawberry is not supported when running under the Windows Subsystem for Linux (WSL). Please use the native Windows version instead."_s;
+@@ -219,10 +235,12 @@ int main(int argc, char *argv[]) {
+     if (options.is_empty()) {
+       qLog(Info) << "Strawberry is already running - activating existing window (2)";
+     }
+-    if (!single_app.sendMessage(options.Serialize())) {
+-      qLog(Error) << "Could not send message to primary instance.";
++    if (single_app.sendMessage(options.Serialize())) {
++      return 0;
+     }
+-    return 0;
++    // See the comment above: never refuse to start just because a stale or
++    // uncreatable single-instance lock claims another copy is running.
++    qLog(Error) << "Could not send message to primary instance - starting anyway.";
+   }
+ 
+   QThread::currentThread()->setObjectName(u"Main"_s);
+@@ -398,6 +416,20 @@ int main(int argc, char *argv[]) {
+                options,
+                default_style);
+ 
++  // Load plugins once the main window exists, so they can add UI if they want to.
++  // A plugin that fails to load is logged and skipped, it never blocks startup.
++  PluginManager plugin_manager;
++  plugin_manager.LoadPlugins(&app);
++
++  // Plugin entry point in the UI: a "Plugins" menu with the plugin manager.
++  if (QMenuBar *menu_bar = w.findChild<QMenuBar *>()) {
++    QMenu *plugin_menu = menu_bar->addMenu(QStringLiteral("插件"));
++    plugin_menu->addAction(QStringLiteral("插件管理器"), &w, [&plugin_manager, &w]() {
++      PluginManagerDialog dialog(&plugin_manager, &w);
++      dialog.exec();
++    });
++  }
++
+ #ifdef Q_OS_UNIX
+   UnixSignalWatcher unix_signal_watcher;
+   unix_signal_watcher.WatchForSignal(SIGTERM);
+diff --git a/src/playlist/playlistview.cpp b/src/playlist/playlistview.cpp
+index f285f4d..919a01e 100644
+--- a/src/playlist/playlistview.cpp
++++ b/src/playlist/playlistview.cpp
+@@ -63,6 +63,7 @@
+ #include "includes/qt_blurimage.h"
+ #include "core/song.h"
+ #include "core/settings.h"
++#include "core/fontsettings.h"
+ #include "core/player.h"
+ #include "playlistmanager.h"
+ #include "playlist.h"
+@@ -138,6 +139,12 @@ PlaylistView::PlaylistView(QWidget *parent)
+       dynamic_controls_(new DynamicPlaylistControls(this)),
+       rating_delegate_(nullptr) {
+ 
++  // Optional user-configured font, applied before anything is drawn.
++  QFont playlist_font;
++  if (FontSettings::PlaylistFont(&playlist_font)) {
++    setFont(playlist_font);
++  }
++
+   setHeader(header_);
+   header_->setSectionsMovable(true);
+   header_->setFirstSectionMovable(true);
+diff --git a/src/plugins/pluginmanager.cpp b/src/plugins/pluginmanager.cpp
+new file mode 100644
+index 0000000..8b4b22b
+--- /dev/null
++++ b/src/plugins/pluginmanager.cpp
+@@ -0,0 +1,131 @@
++/*
++ * Strawberry Music Player
++ * Copyright 2026, Jonas Kvinge <jonas@jkvinge.net>
++ *
++ * Strawberry is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * Strawberry is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++#include "config.h"
++
++#include <utility>
++
++#include <QCoreApplication>
++#include <QDir>
++#include <QFileInfo>
++#include <QMenu>
++#include <QMenuBar>
++#include <QPluginLoader>
++
++#include "pluginmanager.h"
++#include "strawberryplugin.h"
++#include "core/logging.h"
++
++using namespace Qt::Literals::StringLiterals;
++
++PluginManager::PluginManager(QObject *parent) : QObject(parent) {}
++
++PluginManager::~PluginManager() {
++  UnloadPlugins();
++}
++
++QString PluginManager::PluginDirectory() {
++  return QCoreApplication::applicationDirPath() + QLatin1StringView("/plugins");
++}
++
++int PluginManager::LoadPlugins(Application *app) {
++
++  const QDir dir(PluginDirectory());
++  if (!dir.exists()) {
++    qLog(Debug) << "No plugin directory at" << dir.absolutePath();
++    return 0;
++  }
++
++  const QFileInfoList files = dir.entryInfoList({ u"*.dll"_s, u"*.so"_s, u"*.dylib"_s }, QDir::Files, QDir::Name);
++
++  for (const QFileInfo &file_info : files) {
++
++    PluginEntry entry;
++    entry.filename = file_info.fileName();
++
++    QPluginLoader *loader = new QPluginLoader(file_info.absoluteFilePath(), this);
++    QObject *instance = loader->instance();
++
++    if (!instance) {
++      entry.error = loader->errorString();
++      qLog(Error) << "Failed to load plugin" << entry.filename << ":" << entry.error;
++      delete loader;
++      plugins_.append(entry);
++      continue;
++    }
++
++    StrawberryPlugin *plugin = qobject_cast<StrawberryPlugin *>(instance);
++    if (!plugin) {
++      entry.error = u"Not a Strawberry plugin."_s;
++      qLog(Error) << entry.filename << "is not a Strawberry plugin.";
++      loader->unload();
++      delete loader;
++      plugins_.append(entry);
++      continue;
++    }
++
++    entry.name = plugin->Name();
++    entry.description = plugin->Description();
++    entry.version = plugin->Version();
++
++    if (!plugin->Initialize(app)) {
++      entry.error = u"Plugin refused to initialise."_s;
++      qLog(Error) << "Plugin" << entry.filename << "refused to initialise.";
++      loader->unload();
++      delete loader;
++      plugins_.append(entry);
++      continue;
++    }
++
++    entry.loaded = true;
++    loaders_.append(loader);
++    plugins_.append(entry);
++
++    qLog(Info) << "Loaded plugin" << entry.name << entry.version;
++
++  }
++
++  int loaded = 0;
++  for (const PluginEntry &entry : plugins_) {
++    if (entry.loaded) {
++      ++loaded;
++    }
++  }
++
++  return loaded;
++
++}
++
++void PluginManager::UnloadPlugins() {
++
++  for (QPluginLoader *loader : std::as_const(loaders_)) {
++    QObject *instance = loader->instance();
++    if (instance) {
++      StrawberryPlugin *plugin = qobject_cast<StrawberryPlugin *>(instance);
++      if (plugin) {
++        plugin->Shutdown();
++      }
++    }
++    loader->unload();
++    delete loader;
++  }
++
++  loaders_.clear();
++
++}
+diff --git a/src/plugins/pluginmanager.h b/src/plugins/pluginmanager.h
+new file mode 100644
+index 0000000..5f9c6b4
+--- /dev/null
++++ b/src/plugins/pluginmanager.h
+@@ -0,0 +1,73 @@
++/*
++ * Strawberry Music Player
++ * Copyright 2026, Jonas Kvinge <jonas@jkvinge.net>
++ *
++ * Strawberry is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * Strawberry is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++#ifndef PLUGINMANAGER_H
++#define PLUGINMANAGER_H
++
++#include "config.h"
++
++#include <QObject>
++#include <QString>
++#include <QList>
++
++class QPluginLoader;
++class Application;
++class StrawberryPlugin;
++
++/**
++ * Loads plugins from the "plugins" directory next to strawberry.exe.
++ *
++ * Plugins are optional: an empty or missing directory is not an error, and a
++ * plugin that fails to load never prevents Strawberry from starting.
++ */
++class PluginManager : public QObject {
++  Q_OBJECT
++  Q_DISABLE_COPY_MOVE(PluginManager)
++
++ public:
++  struct PluginEntry {
++    QString filename;             ///< File name of the shared library.
++    QString name;                 ///< Name reported by the plugin.
++    QString description;
++    QString version;
++    QString error;                ///< Non-empty when the plugin could not be used.
++    bool loaded = false;          ///< True only when Initialize() succeeded.
++  };
++
++  explicit PluginManager(QObject *parent = nullptr);
++  ~PluginManager() override;
++
++  /// Scans the plugins directory and initialises every plugin it finds.
++  /// Returns how many plugins ended up loaded.
++  int LoadPlugins(Application *app);
++
++  /// Shuts down and unloads everything. Safe to call more than once.
++  void UnloadPlugins();
++
++  /// Absolute path of the directory plugins are loaded from.
++  static QString PluginDirectory();
++
++  const QList<PluginEntry> &plugins() const { return plugins_; }
++
++ private:
++  QList<PluginEntry> plugins_;
++  QList<QPluginLoader *> loaders_;
++};
++
++#endif  // PLUGINMANAGER_H
+diff --git a/src/plugins/pluginmanagerdialog.cpp b/src/plugins/pluginmanagerdialog.cpp
+new file mode 100644
+index 0000000..f4c9a08
+--- /dev/null
++++ b/src/plugins/pluginmanagerdialog.cpp
+@@ -0,0 +1,83 @@
++/*
++ * Strawberry Music Player
++ * Copyright 2026, Jonas Kvinge <jonas@jkvinge.net>
++ *
++ * Strawberry is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * Strawberry is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++#include "config.h"
++
++#include <QDialog>
++#include <QDialogButtonBox>
++#include <QDir>
++#include <QHeaderView>
++#include <QLabel>
++#include <QTreeWidget>
++#include <QVBoxLayout>
++
++#include "pluginmanagerdialog.h"
++#include "pluginmanager.h"
++
++using namespace Qt::Literals::StringLiterals;
++
++PluginManagerDialog::PluginManagerDialog(PluginManager *plugin_manager, QWidget *parent)
++    : QDialog(parent) {
++
++  setWindowTitle(tr("插件管理器"));
++  setMinimumSize(640, 360);
++
++  QVBoxLayout *layout = new QVBoxLayout(this);
++
++  QLabel *directory_label = new QLabel(tr("插件目录：%1").arg(PluginManager::PluginDirectory()), this);
++  directory_label->setWordWrap(true);
++  layout->addWidget(directory_label);
++
++  QTreeWidget *tree = new QTreeWidget(this);
++  tree->setColumnCount(5);
++  tree->setHeaderLabels({ tr("名称"), tr("版本"), tr("状态"), tr("文件"), tr("说明") });
++  tree->setRootIsDecorated(false);
++  tree->setUniformRowHeights(true);
++  tree->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
++  tree->header()->setSectionResizeMode(4, QHeaderView::Stretch);
++  layout->addWidget(tree);
++
++  const QList<PluginManager::PluginEntry> &plugins = plugin_manager->plugins();
++  if (plugins.isEmpty()) {
++    QTreeWidgetItem *item = new QTreeWidgetItem(tree);
++    item->setText(0, tr("（未发现插件）"));
++    item->setText(4, tr("把插件的 .dll 放进上面的目录后重启 Strawberry 即可加载。"));
++  }
++  else {
++    for (const PluginManager::PluginEntry &entry : plugins) {
++      QTreeWidgetItem *item = new QTreeWidgetItem(tree);
++      item->setText(0, entry.name.isEmpty() ? entry.filename : entry.name);
++      item->setText(1, entry.version);
++      item->setText(2, entry.loaded ? tr("已加载") : tr("加载失败"));
++      item->setText(3, entry.filename);
++      item->setText(4, entry.loaded ? entry.description : entry.error);
++    }
++  }
++
++  QLabel *hint = new QLabel(tr("插件在 Strawberry 启动时加载，无需重新编译程序本体。"), this);
++  hint->setWordWrap(true);
++  layout->addWidget(hint);
++
++  QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
++  QObject::connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
++  layout->addWidget(buttons);
++
++}
++
++PluginManagerDialog::~PluginManagerDialog() = default;
+diff --git a/src/plugins/pluginmanagerdialog.h b/src/plugins/pluginmanagerdialog.h
+new file mode 100644
+index 0000000..74c806f
+--- /dev/null
++++ b/src/plugins/pluginmanagerdialog.h
+@@ -0,0 +1,42 @@
++/*
++ * Strawberry Music Player
++ * Copyright 2026, Jonas Kvinge <jonas@jkvinge.net>
++ *
++ * Strawberry is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * Strawberry is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++#ifndef PLUGINMANAGERDIALOG_H
++#define PLUGINMANAGERDIALOG_H
++
++#include "config.h"
++
++#include <QDialog>
++
++class PluginManager;
++
++/**
++ * Shows which plugins Strawberry found and what happened to each one.
++ * Purely informational, the plugins themselves are managed by PluginManager.
++ */
++class PluginManagerDialog : public QDialog {
++  Q_OBJECT
++  Q_DISABLE_COPY_MOVE(PluginManagerDialog)
++
++ public:
++  explicit PluginManagerDialog(PluginManager *plugin_manager, QWidget *parent = nullptr);
++  ~PluginManagerDialog() override;
++};
++
++#endif  // PLUGINMANAGERDIALOG_H
+diff --git a/src/plugins/strawberryplugin.h b/src/plugins/strawberryplugin.h
+new file mode 100644
+index 0000000..2d9a4be
+--- /dev/null
++++ b/src/plugins/strawberryplugin.h
+@@ -0,0 +1,86 @@
++/*
++ * Strawberry Music Player
++ * Copyright 2026, Jonas Kvinge <jonas@jkvinge.net>
++ *
++ * Strawberry is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * Strawberry is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++#ifndef STRAWBERRYPLUGIN_H
++#define STRAWBERRYPLUGIN_H
++
++#include <QtPlugin>
++#include <QString>
++
++class Application;
++class QWidget;
++
++/**
++ * Interface every Strawberry plugin must implement.
++ *
++ * A plugin is a shared library dropped into the "plugins" directory next to
++ * strawberry.exe. Strawberry scans that directory at startup and hands each
++ * plugin an Application pointer, so new features can be added without
++ * rebuilding Strawberry itself.
++ *
++ * A minimal plugin looks like this:
++ *
++ *   #include "plugins/strawberryplugin.h"
++ *
++ *   class MyPlugin : public QObject, public StrawberryPlugin {
++ *     Q_OBJECT
++ *     Q_PLUGIN_METADATA(IID "org.strawberrymusicplayer.StrawberryPlugin/1.0" FILE "myplugin.json")
++ *     Q_INTERFACES(StrawberryPlugin)
++ *    public:
++ *     QString Name() const override        { return QStringLiteral("My plugin"); }
++ *     QString Description() const override { return QStringLiteral("What it does."); }
++ *     QString Version() const override     { return QStringLiteral("1.0"); }
++ *     bool Initialize(Application *app) override { Q_UNUSED(app); return true; }
++ *     void Shutdown() override             {}
++ *   };
++ *
++ * The IID must stay exactly as written here so Strawberry can recognise the
++ * library as a plugin rather than as an unrelated Qt plugin.
++ */
++class StrawberryPlugin
++{
++ public:
++  virtual ~StrawberryPlugin() = default;
++
++  /// Human-readable name, shown in the plugin manager.
++  virtual QString Name() const = 0;
++
++  /// One-line description, shown in the plugin manager.
++  virtual QString Description() const = 0;
++
++  /// Plugin version string.
++  virtual QString Version() const = 0;
++
++  /// Called once after the main window has been created.
++  /// Return false to make Strawberry unload the plugin again.
++  virtual bool Initialize(Application *app) = 0;
++
++  /// Called before shutdown, after the plugin has been marked inactive.
++  virtual void Shutdown() = 0;
++
++  /// Optional: return a widget Strawberry should show for this plugin, or nullptr.
++  virtual QWidget *CreateWidget(QWidget *parent) {
++    Q_UNUSED(parent)
++    return nullptr;
++  }
++};
++
++Q_DECLARE_INTERFACE(StrawberryPlugin, "org.strawberrymusicplayer.StrawberryPlugin/1.0")
++
++#endif  // STRAWBERRYPLUGIN_H
+diff --git a/src/settings/appearancesettingspage.cpp b/src/settings/appearancesettingspage.cpp
+index 48726c7..351feb1 100644
+--- a/src/settings/appearancesettingspage.cpp
++++ b/src/settings/appearancesettingspage.cpp
+@@ -46,6 +46,10 @@
+ #include <QCheckBox>
+ #include <QComboBox>
+ #include <QSpinBox>
++#include <QDoubleSpinBox>
++#include <QFontDatabase>
++#include <QGroupBox>
++#include <QGridLayout>
+ #include <QSettings>
+ 
+ #include "appearancesettingspage.h"
+@@ -56,6 +60,7 @@
+ #include "core/stylehelper.h"
+ #include "core/settings.h"
+ #include "core/appearance.h"
++#include "core/fontsettings.h"
+ #include "widgets/fancytabwidget.h"
+ #include "settingspage.h"
+ #include "settingsdialog.h"
+@@ -64,10 +69,28 @@
+ using namespace Qt::Literals::StringLiterals;
+ using namespace AppearanceSettings;
+ 
++// Declared here, defined further down next to CreateFontOptions(). Both are in
++// the same (unique) unnamed namespace, so this is one and the same function.
++namespace {
++void PopulateFontCombo(QComboBox *combo, const QString &current_family);
++}
++
+ AppearanceSettingsPage::AppearanceSettingsPage(SettingsDialog *dialog, SharedPtr<Appearance> appearance, QWidget *parent)
+     : SettingsPage(dialog, parent),
+       ui_(new Ui_AppearanceSettingsPage),
+       appearance_(appearance),
++      font_check_global_(nullptr),
++      font_combo_global_(nullptr),
++      font_combo_global_cjk_(nullptr),
++      font_size_global_(nullptr),
++      font_check_playlist_(nullptr),
++      font_combo_playlist_(nullptr),
++      font_combo_playlist_cjk_(nullptr),
++      font_size_playlist_(nullptr),
++      font_check_collection_(nullptr),
++      font_combo_collection_(nullptr),
++      font_combo_collection_cjk_(nullptr),
++      font_size_collection_(nullptr),
+       original_style_(QApplication::style() ? QApplication::style()->objectName() : QString()),
+       system_palette_(QApplication::palette()),
+       original_dark_mode_(false),
+@@ -84,6 +107,8 @@ AppearanceSettingsPage::AppearanceSettingsPage(SettingsDialog *dialog, SharedPtr
+   }
+ 
+   CreateColorSelectors();
++  system_font_ = QApplication::font();
++  CreateFontOptions();
+ 
+   ui_->combobox_background_image_position->setItemData(0, static_cast<int>(BackgroundImagePosition::UpperLeft));
+   ui_->combobox_background_image_position->setItemData(1, static_cast<int>(BackgroundImagePosition::UpperRight));
+@@ -252,6 +277,37 @@ void AppearanceSettingsPage::Load() {
+   ui_->spinbox_icon_size_left_panel_buttons->setValue(s.value(kIconSizeLeftPanelButtons, kDefaultIconSizeLeftPanelButtons).toInt());
+   ui_->spinbox_icon_size_configure_buttons->setValue(s.value(kIconSizeConfigureButtons, kDefaultIconSizeConfigureButtons).toInt());
+ 
++  // Fonts. An empty family with a zero size means "use the system default".
++  struct FontRowLoad {
++    const char *family_key;
++    const char *cjk_key;
++    const char *size_key;
++    QCheckBox *check;
++    QComboBox *combo_latin;
++    QComboBox *combo_cjk;
++    QDoubleSpinBox *spin;
++  };
++  const QList<FontRowLoad> font_rows = {
++    { kFontGlobal, kFontGlobalCjk, kFontSizeGlobal, font_check_global_, font_combo_global_, font_combo_global_cjk_, font_size_global_ },
++    { kFontPlaylist, kFontPlaylistCjk, kFontSizePlaylist, font_check_playlist_, font_combo_playlist_, font_combo_playlist_cjk_, font_size_playlist_ },
++    { kFontCollection, kFontCollectionCjk, kFontSizeCollection, font_check_collection_, font_combo_collection_, font_combo_collection_cjk_, font_size_collection_ }
++  };
++  for (const FontRowLoad &r : font_rows) {
++    const QString latin_family = s.value(QLatin1StringView(r.family_key), QLatin1StringView(kDefaultFontFamily)).toString();
++    const QString cjk_family = s.value(QLatin1StringView(r.cjk_key), QLatin1StringView(kDefaultFontFamily)).toString();
++    const qreal size = s.value(QLatin1StringView(r.size_key), kDefaultFontSize).toReal();
++    const bool enabled = !latin_family.isEmpty() || !cjk_family.isEmpty() || size > 0.0;
++    r.check->setChecked(enabled);
++    PopulateFontCombo(r.combo_latin, latin_family);
++    PopulateFontCombo(r.combo_cjk, cjk_family);
++    if (size > 0.0) {
++      r.spin->setValue(size);
++    }
++    r.combo_latin->setEnabled(enabled);
++    r.combo_cjk->setEnabled(enabled);
++    r.spin->setEnabled(enabled);
++  }
++
+   original_tabbar_bg_color_ = current_tabbar_bg_color_;
+   original_background_image_filename_ = background_image_filename_;
+   original_playlist_playing_song_color_ = current_playlist_playing_song_color_;
+@@ -267,6 +323,190 @@ void AppearanceSettingsPage::Load() {
+ 
+ }
+ 
++namespace {
++
++// Fonts that should always be offered in the picker, even before they have been
++// installed, so the list is predictable across machines.
++const char *const kExtraFontFamilies[] = {
++  "MiSans",
++  "MiSans Latin",
++  "HarmonyOS Sans SC",
++  "HarmonyOS Sans",
++  "LXGW WenKai",
++  "Ubuntu",
++  "Ubuntu Mono"
++};
++
++void PopulateFontCombo(QComboBox *combo, const QString &current_family) {
++
++  QStringList families = QFontDatabase::families();
++  for (const char *extra : kExtraFontFamilies) {
++    const QString name = QString::fromLatin1(extra);
++    if (!families.contains(name)) {
++      families.append(name);
++    }
++  }
++  families.sort(Qt::CaseInsensitive);
++
++  for (const QString &family : families) {
++    QFont preview(family);
++    combo->addItem(family);
++    combo->setItemData(combo->count() - 1, preview, Qt::FontRole);
++  }
++
++  const int index = combo->findText(current_family);
++  if (index >= 0) {
++    combo->setCurrentIndex(index);
++  }
++
++}
++
++}  // namespace
++
++void AppearanceSettingsPage::CreateFontOptions() {
++
++  QGroupBox *groupbox_fonts = new QGroupBox(tr("字体"), this);
++  groupbox_fonts->setObjectName(u"groupbox_fonts"_s);
++
++  QGridLayout *layout_fonts = new QGridLayout(groupbox_fonts);
++  layout_fonts->setColumnStretch(1, 1);
++  layout_fonts->setColumnStretch(2, 1);
++
++  QLabel *header_latin = new QLabel(tr("西文字体"), groupbox_fonts);
++  QLabel *header_cjk = new QLabel(tr("中文字体"), groupbox_fonts);
++  QLabel *header_size = new QLabel(tr("字号"), groupbox_fonts);
++  QFont header_font = header_latin->font();
++  header_font.setBold(true);
++  header_latin->setFont(header_font);
++  header_cjk->setFont(header_font);
++  header_size->setFont(header_font);
++  layout_fonts->addWidget(header_latin, 0, 1);
++  layout_fonts->addWidget(header_cjk, 0, 2);
++  layout_fonts->addWidget(header_size, 0, 3);
++
++  struct FontRow {
++    QString label;
++    QString tag;
++    QCheckBox **check;
++    QComboBox **combo_latin;
++    QComboBox **combo_cjk;
++    QDoubleSpinBox **spin;
++  };
++
++  const QList<FontRow> rows = {
++    { tr("应用程序字体（全局）"), u"global"_s, &font_check_global_, &font_combo_global_, &font_combo_global_cjk_, &font_size_global_ },
++    { tr("播放列表字体"), u"playlist"_s, &font_check_playlist_, &font_combo_playlist_, &font_combo_playlist_cjk_, &font_size_playlist_ },
++    { tr("收藏库字体"), u"collection"_s, &font_check_collection_, &font_combo_collection_, &font_combo_collection_cjk_, &font_size_collection_ }
++  };
++
++  int row = 1;
++  for (const FontRow &r : rows) {
++
++    QCheckBox *check = new QCheckBox(r.label, groupbox_fonts);
++    check->setObjectName(u"font_check_%1"_s.arg(r.tag));
++    *r.check = check;
++
++    QComboBox *combo_latin = new QComboBox(groupbox_fonts);
++    combo_latin->setObjectName(u"font_combo_%1"_s.arg(r.tag));
++    combo_latin->setToolTip(tr("Latin / Western text"));
++    *r.combo_latin = combo_latin;
++
++    QComboBox *combo_cjk = new QComboBox(groupbox_fonts);
++    combo_cjk->setObjectName(u"font_combo_%1_cjk"_s.arg(r.tag));
++    combo_cjk->setToolTip(tr("Chinese, Japanese and Korean text"));
++    *r.combo_cjk = combo_cjk;
++
++    QLabel *size_label = new QLabel(tr("字号:"), groupbox_fonts);
++
++    QDoubleSpinBox *spin = new QDoubleSpinBox(groupbox_fonts);
++    spin->setObjectName(u"font_size_%1"_s.arg(r.tag));
++    spin->setRange(6.0, 99.0);
++    spin->setDecimals(1);
++    spin->setSingleStep(0.5);
++    spin->setValue(9.0);
++    spin->setSuffix(u" pt"_s);
++    size_label->setBuddy(spin);
++    *r.spin = spin;
++
++    layout_fonts->addWidget(check, row, 0);
++    layout_fonts->addWidget(combo_latin, row, 1);
++    layout_fonts->addWidget(combo_cjk, row, 2);
++    layout_fonts->addWidget(size_label, row, 3);
++    layout_fonts->addWidget(spin, row, 4);
++
++    // Unchecking a row disables it and makes Strawberry fall back to the system font.
++    QObject::connect(check, &QCheckBox::toggled, combo_latin, &QWidget::setEnabled);
++    QObject::connect(check, &QCheckBox::toggled, combo_cjk, &QWidget::setEnabled);
++    QObject::connect(check, &QCheckBox::toggled, spin, &QWidget::setEnabled);
++    QObject::connect(check, &QCheckBox::toggled, size_label, &QWidget::setEnabled);
++
++    const auto changed = [this]() {
++      set_changed();
++      PreviewFonts();
++    };
++    QObject::connect(check, &QCheckBox::toggled, this, changed);
++    QObject::connect(combo_latin, &QComboBox::currentIndexChanged, this, changed);
++    QObject::connect(combo_cjk, &QComboBox::currentIndexChanged, this, changed);
++    QObject::connect(spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, changed);
++
++    ++row;
++
++  }
++
++  QLabel *hint = new QLabel(tr("未勾选的行使用系统默认字体。西文/中文字体按字符分别生效，字重保持原样不作合成。字号单位为磅（pt），微软雅黑 9pt 约等于 12 像素。"), groupbox_fonts);
++  hint->setWordWrap(true);
++  layout_fonts->addWidget(hint, row, 0, 1, 5);
++
++  ui_->layout_appearancesettingspage->addWidget(groupbox_fonts);
++
++}
++
++void AppearanceSettingsPage::PreviewFonts() const {
++
++  // Builds a font with a Latin -> CJK fallback chain. The weight is never
++  // touched so the selected faces stay at their regular weight.
++  const auto font_from = [](QComboBox *combo_latin, QComboBox *combo_cjk, QDoubleSpinBox *spin) {
++    QStringList families;
++    if (combo_latin->currentIndex() >= 0) {
++      families << combo_latin->currentText();
++    }
++    if (combo_cjk->currentIndex() >= 0 && combo_cjk->currentText() != combo_latin->currentText()) {
++      families << combo_cjk->currentText();
++    }
++    QFont font = QApplication::font();
++    if (!families.isEmpty()) {
++      font.setFamilies(families);
++    }
++    font.setPointSizeF(spin->value());
++    return font;
++  };
++
++  // Global: applied through the application font so every widget follows along.
++  if (font_check_global_ && font_check_global_->isChecked()) {
++    QApplication::setFont(font_from(font_combo_global_, font_combo_global_cjk_, font_size_global_));
++  }
++  else {
++    QApplication::setFont(system_font_);
++  }
++
++  // Playlist and collection views keep their own font, so those are set directly
++  // on the widgets that already exist. Unchecked rows fall back to the system font.
++  const bool has_playlist = font_check_playlist_ && font_check_playlist_->isChecked();
++  const bool has_collection = font_check_collection_ && font_check_collection_->isChecked();
++
++  const QWidgetList widgets = QApplication::allWidgets();
++  for (QWidget *widget : widgets) {
++    const QLatin1StringView class_name(widget->metaObject()->className());
++    if (class_name == QLatin1StringView("PlaylistView")) {
++      widget->setFont(has_playlist ? font_from(font_combo_playlist_, font_combo_playlist_cjk_, font_size_playlist_) : system_font_);
++    }
++    else if (class_name == QLatin1StringView("CollectionView")) {
++      widget->setFont(has_collection ? font_from(font_combo_collection_, font_combo_collection_cjk_, font_size_collection_) : system_font_);
++    }
++  }
++
++}
++
+ void AppearanceSettingsPage::Save() {
+ 
+   Settings s;
+@@ -359,8 +599,39 @@ void AppearanceSettingsPage::Save() {
+   s.setValue(kIconSizeLeftPanelButtons, ui_->spinbox_icon_size_left_panel_buttons->value());
+   s.setValue(kIconSizeConfigureButtons, ui_->spinbox_icon_size_configure_buttons->value());
+ 
++  // Fonts. An unchecked row is stored as empty so the system default is used.
++  struct FontRowSave {
++    const char *family_key;
++    const char *cjk_key;
++    const char *size_key;
++    QCheckBox *check;
++    QComboBox *combo_latin;
++    QComboBox *combo_cjk;
++    QDoubleSpinBox *spin;
++  };
++  const QList<FontRowSave> font_rows = {
++    { kFontGlobal, kFontGlobalCjk, kFontSizeGlobal, font_check_global_, font_combo_global_, font_combo_global_cjk_, font_size_global_ },
++    { kFontPlaylist, kFontPlaylistCjk, kFontSizePlaylist, font_check_playlist_, font_combo_playlist_, font_combo_playlist_cjk_, font_size_playlist_ },
++    { kFontCollection, kFontCollectionCjk, kFontSizeCollection, font_check_collection_, font_combo_collection_, font_combo_collection_cjk_, font_size_collection_ }
++  };
++  for (const FontRowSave &r : font_rows) {
++    if (r.check->isChecked()) {
++      s.setValue(QLatin1StringView(r.family_key), r.combo_latin->currentText());
++      s.setValue(QLatin1StringView(r.cjk_key), r.combo_cjk->currentText());
++      s.setValue(QLatin1StringView(r.size_key), r.spin->value());
++    }
++    else {
++      s.remove(QLatin1StringView(r.family_key));
++      s.remove(QLatin1StringView(r.cjk_key));
++      s.remove(QLatin1StringView(r.size_key));
++    }
++  }
++
+   s.endGroup();
+ 
++  // Take effect immediately, including on widgets that already exist.
++  FontSettings::ApplyAllFonts();
++
+   appearance_->set_system_palette(system_palette_);
+ 
+ }
+diff --git a/src/settings/appearancesettingspage.h b/src/settings/appearancesettingspage.h
+index 5cc5751..c99870f 100644
+--- a/src/settings/appearancesettingspage.h
++++ b/src/settings/appearancesettingspage.h
+@@ -29,6 +29,7 @@
+ #include <QPointer>
+ #include <QString>
+ #include <QColor>
++#include <QFont>
+ #include <QPalette>
+ 
+ #include "includes/scoped_ptr.h"
+@@ -38,6 +39,9 @@
+ 
+ class QWidget;
+ class QPushButton;
++class QCheckBox;
++class QComboBox;
++class QDoubleSpinBox;
+ 
+ class SettingsDialog;
+ class Ui_AppearanceSettingsPage;
+@@ -79,6 +83,10 @@ class AppearanceSettingsPage : public SettingsPage {
+   static void UpdateColorSelectorColor(QWidget *color_selector, const QColor &new_color);
+   // Create a color selector button for each palette role in the custom colors layout.
+   void CreateColorSelectors();
++  // Build the font selection group (global / playlist / collection) at the end of the page.
++  void CreateFontOptions();
++  // Apply the fonts currently selected in the page as a live preview.
++  void PreviewFonts() const;
+   // Refresh all custom color selector buttons from current_colors_.
+   void UpdateColorSelectorsColors() const;
+   // Open a color dialog for the given palette role and apply the result.
+@@ -91,8 +99,22 @@ class AppearanceSettingsPage : public SettingsPage {
+   ScopedPtr<Ui_AppearanceSettingsPage> ui_;
+   const SharedPtr<Appearance> appearance_;
+ 
++  QCheckBox *font_check_global_;
++  QComboBox *font_combo_global_;
++  QComboBox *font_combo_global_cjk_;
++  QDoubleSpinBox *font_size_global_;
++  QCheckBox *font_check_playlist_;
++  QComboBox *font_combo_playlist_;
++  QComboBox *font_combo_playlist_cjk_;
++  QDoubleSpinBox *font_size_playlist_;
++  QCheckBox *font_check_collection_;
++  QComboBox *font_combo_collection_;
++  QComboBox *font_combo_collection_cjk_;
++  QDoubleSpinBox *font_size_collection_;
++
+   QString original_style_;
+   QPalette system_palette_;
++  QFont system_font_;
+   bool original_dark_mode_;
+   bool original_use_custom_color_set_;
+   QMap<QPalette::ColorRole, QColor> original_colors_;

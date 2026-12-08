@@ -1,0 +1,21 @@
+# Keep patches byte-exact: git must not normalise their line endings or the
+# patch will fail to apply.
+*.patch  -text
+
+# Text files use LF in the repository so patches and scripts stay portable.
+*.md     text eol=lf
+*.py     text eol=lf
+*.ps1    text eol=crlf
+*.nsi    text eol=crlf
+*.sh     text eol=lf
+*.cmake  text eol=lf
+*.cpp    text eol=lf
+*.h      text eol=lf
+*.css    text eol=lf
+
+# Binaries.
+*.png    binary
+*.ico    binary
+*.zip    binary
+*.exe    binary
+*.ttf    binary

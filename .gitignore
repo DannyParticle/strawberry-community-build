@@ -1,0 +1,41 @@
+# ---------------------------------------------------------------------------
+# Never commit these.
+#
+# apicredentials.h is shipped inside the upstream source tarball and contains
+# upstream's API credentials for Last.fm / Spotify / Tidal / Genius / Discogs /
+# Musixmatch, plus a PLAINTEXT API_CREDENTIALS_ENCRYPTION_KEY that decrypts all
+# of the ENC: values. Committing it would leak those keys publicly.
+#
+# NOTE: the compiled strawberry.exe also contains these credentials - that is
+# true of every official Strawberry build and cannot be avoided without breaking
+# the online services. See README.md for details.
+# ---------------------------------------------------------------------------
+apicredentials.h
+src/apicredentials.h
+
+# Release binaries are far over GitHub's 100 MB hard limit.
+# Keep them here for convenience, but upload them as Release assets instead.
+releases/
+
+# Build output
+build/
+dist/payload/
+dist/nsis-*/
+*.obj
+*.o
+*.a
+*.dll
+*.exe
+!scripts/*.exe
+
+# Packaging intermediates
+*.zip
+*.7z
+*.tar.xz
+
+# Editor / OS noise
+.vscode/
+.idea/
+*.user
+Thumbs.db
+Desktop.ini
