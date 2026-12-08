@@ -21,11 +21,11 @@ PERSONAL_NEEDLES = [
     # '<your machine name>',
 ]
 
-# Machine-independent fragments that should not ship either.
+# Machine-independent fragments that should not ship either. Add the folder
+# names and build paths of your own environment.
 PATH_NEEDLES = [
-    'C:\\tmp\\sb',
-    'C:/tmp/sb',
-    'deepseekharness',
+    # 'your-workspace-folder',
+    # 'C:/path/to/your/build',
     'strawberry-1.2.31',
 ]
 

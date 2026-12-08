@@ -13,7 +13,10 @@ import sys
 SECRET_RE = re.compile(r'#\s*define\s+(\w+)\s+"(.*)"')
 
 # Build-environment fragments that can end up in binaries through __FILE__.
-PATH_PROBES = ['C:/tmp/sb', 'C:\\tmp\\sb', 'S:/stage', 'S:\\stage']
+# Add the paths of your own build environment.
+PATH_PROBES = [
+    # 'C:/path/to/your/build',
+]
 
 
 def load_values(path):
