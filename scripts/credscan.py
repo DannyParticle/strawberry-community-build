@@ -1,41 +1,64 @@
-"""Check whether the real credential VALUES leak into the shipped binaries."""
+"""Check whether credential VALUES leak into the shipped binaries.
+
+Reads the names defined in apicredentials.h and looks for the corresponding
+literal values inside the built executables. Constant NAMES appearing in the
+binaries are expected and harmless; it is the VALUES that matter.
+
+Usage:  python credscan.py <apicredentials.h> <binary> [<binary> ...]
+"""
 import os
 import re
+import sys
 
-CREDS = r'C:\tmp\sb\strawberry-1.2.31\src\apicredentials.h'
+SECRET_RE = re.compile(r'#\s*define\s+(\w+)\s+"(.*)"')
 
-vals = {}
-with open(CREDS, 'r', encoding='utf-8', errors='replace') as f:
-    for line in f:
-        m = re.match(r'#\s*define\s+(\w+)\s+"(.*)"', line.strip())
-        if m:
-            vals[m.group(1)] = m.group(2)
+# Build-environment fragments that can end up in binaries through __FILE__.
+PATH_PROBES = ['C:/tmp/sb', 'C:\\tmp\\sb', 'S:/stage', 'S:\\stage']
 
-print('=== values defined in apicredentials.h ===')
-for k, v in vals.items():
-    print('  %-32s len=%-4d sample=%s' % (k, len(v), v[:6] + '...' + v[-3:]))
 
-targets = {
-    'strawberry.exe': r'C:\tmp\sb\dist\payload\strawberry.exe',
-    'installer.exe': r'C:\tmp\sb\dist\StrawberrySetup-1.2.31-win64.exe',
-}
+def load_values(path):
+    vals = {}
+    with open(path, 'r', encoding='utf-8', errors='replace') as f:
+        for line in f:
+            m = SECRET_RE.match(line.strip())
+            if m:
+                vals[m.group(1)] = m.group(2)
+    return vals
 
-print()
-print('=== do these values appear in the shipped binaries? ===')
-for label, path in targets.items():
-    if not os.path.exists(path):
-        print('[%s] missing' % label)
-        continue
-    with open(path, 'rb') as f:
-        data = f.read()
-    print('[%s] %d bytes' % (label, len(data)))
+
+def main():
+    if len(sys.argv) < 3:
+        print(__doc__)
+        return 1
+
+    creds, binaries = sys.argv[1], sys.argv[2:]
+    vals = load_values(creds)
+
+    print('=== values defined in %s ===' % os.path.basename(creds))
     for k, v in vals.items():
-        found_u8 = v.encode('utf-8') in data
-        found_u16 = v.encode('utf-16-le') in data
-        if found_u8 or found_u16:
-            print('    !! %s  present (utf8=%s utf16=%s)' % (k, found_u8, found_u16))
-    # Any build / user path leftovers.
-    for probe in ('C:/tmp/sb', 'C:\\tmp\\sb', 'S:/stage', 'S:\\stage',
-                  'strawberry-1.2.31', 'LiZiYuan'):
-        if probe.encode('utf-8') in data:
-            print('    ~~ path fragment: %s' % probe)
+        print('  %-32s len=%-4d sample=%s...%s' % (k, len(v), v[:4], v[-3:]))
+
+    print()
+    print('=== do these values appear in the shipped binaries? ===')
+    for path in binaries:
+        if not os.path.exists(path):
+            print('[%s] missing' % path)
+            continue
+        with open(path, 'rb') as f:
+            data = f.read()
+        print('[%s] %d bytes' % (os.path.basename(path), len(data)))
+        leaked = False
+        for k, v in vals.items():
+            if v.encode('utf-8') in data or v.encode('utf-16-le') in data:
+                print('    !! %s present' % k)
+                leaked = True
+        if not leaked:
+            print('    CLEAN')
+        for probe in PATH_PROBES:
+            if probe.encode('utf-8') in data:
+                print('    ~~ path fragment: %s' % probe)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
