@@ -1,7 +1,13 @@
+**简体中文** | [English](README.en.md)
+
 # Strawberry Music Player — 社区构建版（Windows）
 
 > **⚠️ 这是非官方社区构建，与 Strawberry 官方、作者 Jonas Kvinge 无关。**
 > 上游项目：<https://github.com/strawberrymusicplayer/strawberry> · 官网：<https://www.strawberrymusicplayer.org/>
+
+> **🤖 本项目的构建、排错与文档由 AI 辅助完成**，使用的工具为
+> **MiMo**（小米大模型团队）与 **DeepSeek Harness**（智能体运行时）。
+> 人工负责提出需求、核验结果与最终决策。详见[致谢与声明](#致谢与声明)。
 
 Strawberry 是一款面向音乐收藏者与发烧友的开源音乐播放器和曲库管理器，C++ / Qt 6 / GStreamer 编写，GPL-3.0-or-later 授权。
 
@@ -180,3 +186,37 @@ Strawberry 以 **GPL-3.0-or-later** 授权，详见 `LICENSE`。
 - `libx264` 授权标注为 `custom`（GPL-2+ / 商业双授权），公开分发前请自行核实
 
 **商标**：GPL 不授予商标权。使用「Strawberry」名称与图标时请标明是**非官方社区构建**，避免造成官方出品的误解。
+
+---
+
+## 致谢与声明
+
+### AI 辅助说明
+
+本项目的以下部分由 AI 辅助完成，特此声明：
+
+| 环节 | 说明 |
+|---|---|
+| 构建环境搭建与排错 | 在 Windows 上搭建 MSYS2 工具链、定位并解决硬链接/路径编码/沙箱限制等问题 |
+| 功能开发 | 字体设置（中外文分别指定）、插件系统、启动修复、样式表修正 |
+| 隐私与合规核查 | 凭据泄漏扫描、协议兼容性检查、隐私残留排查 |
+| 文档 | README、LICENSES、构建说明、patch 整理 |
+
+**使用的 AI 工具**：
+
+- **MiMo** —— 小米大模型团队（Xiaomi LLM Core Team）出品的大语言模型，承担主要的代码编写与分析工作
+- **DeepSeek Harness** —— 智能体运行时，提供工具调用、任务编排与文件操作能力
+
+**人工负责的部分**：需求提出、方案取舍、结果核验与最终决策。
+
+> 声明：AI 生成的内容可能存在错误。**使用前请自行审阅源码与文档**，本项目不为 AI 生成内容提供任何担保。
+> 这一声明既是透明度要求，也是为了让使用者了解产物的生成方式，从而作出知情判断。
+
+### 致谢
+
+- [Strawberry Music Player](https://github.com/strawberrymusicplayer/strawberry) 及作者 Jonas Kvinge —— 本项目所构建的上游软件，GPL-3.0-or-later
+- [LXGW WenKai](https://github.com/lxgw/LxgwWenKai)（霞鹜文楷）—— SIL OFL 1.1
+- [Ubuntu Font](https://github.com/google/fonts) —— Ubuntu Font Licence 1.0
+- MiSans（小米）与 HarmonyOS Sans（华为）—— 各自的免费字体许可
+- [getopt-win32](https://github.com/nanoporetech/getopt-win32) —— LGPL-3.0，Windows 宽字符 getopt 实现
+- NSIS、MSYS2、Qt、GStreamer 等开源项目
