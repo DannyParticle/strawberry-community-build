@@ -152,24 +152,48 @@ class MyPlugin : public QObject, public StrawberryPlugin {
 
 **设计要点**：插件加载失败只记日志、**绝不阻塞主程序启动**；`plugins\` 目录不存在也不报错。菜单「插件 → 插件管理器」可查看已加载插件与状态。
 
-新增功能做成插件即可。纯 UI 插件无需重新编译本体；需要读取播放状态的插件使用宿主接口 `StrawberryPluginHost`（本构建已包含，见 `patches/lyrics-host/`）。
+新增功能做成插件即可，**无需重新编译主程序本体**。
 
-#### 歌词显示插件 `strawberry-lyrics` 1.0.0
+#### 插件开发
 
-本构建附带一个完整的歌词插件：
+开发材料（头文件、最小示例工程、CMake 模板）在独立仓库：
 
-- 读取内嵌歌词（ID3v2 `USLT`/`SYLT`、Vorbis/APE/MP4/ASF `LYRICS`）与同名 `.lrc`；
-- 标准 LRC、增强 LRC `<mm:ss.xx>` 逐字、网易云/酷狗式行内逐字时间戳 `[00:00.205]唯[00:00.437]一`；
-- 双语/翻译按时间戳合并，翻译按钮一键显示/隐藏；
-- 副屏桌面歌词：半透明、置顶、逐字扫色、可拖动缩放、锁定（鼠标穿透）；
-- 窗口内嵌歌词面板（菜单「歌词 → 显示歌词面板」，默认关闭，不占主屏）；
-- 字号、歌词偏移、点击行跳转、滚轮浏览、`Ctrl+Alt+D/L/T` 快捷键；
-- 命令行查看器 `strawberry-lyrics-cli.exe`（`--all`、`--time`、`--live`）。
+**<https://github.com/DannyParticle/strawberry-plugin-sdk>**
 
-安装：关闭 Strawberry，解压 `strawberry-lyrics-plugin-1.0.0.zip`，运行 `install.ps1`。
-默认只在副屏自动显示歌词，**不会自动占用主屏**；单屏用户可在菜单里手动打开面板或窗口。
+`StrawberryPluginHost` 是插件与主程序之间的**稳定边界**，提供：
 
-源码、宿主补丁和致谢见 zip 内的 `README.md` / `CREDITS.md` / `host-patch/`。
+| 方法 | 说明 |
+|---|---|
+| `main_window()` | 主窗口指针 |
+| `CurrentTrack()` / `PositionMs()` / `IsPlaying()` | 读取播放状态 |
+| `SeekToMs()` | 跳转播放位置 |
+| `AddMenu(title)` | 往菜单栏添加自定义菜单 |
+| `AddDockWidget(...)` / `RemoveDockWidget(...)` | 添加/移除停靠面板（插件 UI 的主要载体） |
+| `DataDirectory()` / `ApplicationDirectory()` | 数据目录 / 程序目录 |
+
+#### ABI 稳定性承诺
+
+插件要能跨版本工作，靠的是这几条约定：
+
+1. **接口只增不改** —— `strawberryplugin.h` 的虚函数**永不删除、永不重排、永不改签名**；新能力一律**追加到末尾**
+2. **IID 版本化** —— `org.strawberrymusicplayer.StrawberryPlugin/1.0` 中的 `1.0` 是接口版本，只有破坏性变更才升到 `/2.0`，旧插件届时会被判定为不兼容而非崩溃
+3. **插件不链接主程序** —— 只依赖抽象接口，宿主能力由 `StrawberryPluginHost` 虚函数在运行时注入
+4. **`Application*` 参数慎用** —— 它暴露主程序内部类型，跨上游版本风险高。**新插件请优先使用 `StrawberryPluginHost`**
+
+> ⚠️ **历史注意**：build 1/2 的接口是 `Initialize(Application*)`，build 3 起为 `Initialize(Application*, StrawberryPluginHost*)`。x64 调用约定下旧插件仍能加载（多余参数被忽略），但**拿不到 host**，`AddMenu`/`AddDockWidget` 等能力不可用。用旧头文件编译的插件需重新编译一次。
+
+#### 编译插件
+
+```bash
+cmake -S . -B build -G Ninja \
+      -DCMAKE_PREFIX_PATH="<Qt6 的 CMake 目录>" \
+      -DSTRAWBERRY_PLUGIN_SDK="<SDK 里的 include 目录>"
+cmake --build build
+```
+
+产物 `myplugin.dll` 丢进 `plugins\` 目录即可。
+
+> 插件的 Qt 版本、编译器与 CRT 必须与主程序一致，否则加载失败。当前构建对应 **Qt 6.12.1 + MinGW-w64 GCC 16.2 (UCRT64)**。
 
 ---
 

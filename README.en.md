@@ -183,31 +183,71 @@ Settings → Appearance → Fonts:
 
 ### Plugins
 
-Drop a plugin DLL into the `plugins\` directory and restart Strawberry. The
-interface is in `src/plugins/strawberryplugin.h`, which includes a minimal
-example you can copy:
-
-```cpp
-#include "plugins/strawberryplugin.h"
-
-class MyPlugin : public QObject, public StrawberryPlugin {
-  Q_OBJECT
-  Q_PLUGIN_METADATA(IID "org.strawberrymusicplayer.StrawberryPlugin/1.0" FILE "myplugin.json")
-  Q_INTERFACES(StrawberryPlugin)
- public:
-  QString Name() const override        { return QStringLiteral("My plugin"); }
-  QString Description() const override { return QStringLiteral("What it does."); }
-  QString Version() const override     { return QStringLiteral("1.0"); }
-  bool Initialize(Application *app) override { Q_UNUSED(app); return true; }
-  void Shutdown() override             {}
-};
-```
-
-**Design points**: a plugin that fails to load is only logged and never blocks
-startup; a missing `plugins\` directory is not an error. Menu
+Drop a plugin DLL into the `plugins\` directory and restart Strawberry. Menu
 "Plugins → Plugin manager" shows what was loaded.
 
+#### Plugin development
+
+Headers, a minimal example project and the CMake template live in a separate
+repository:
+
+**<https://github.com/DannyParticle/strawberry-plugin-sdk>**
+
+`StrawberryPluginHost` is the **stable boundary** between a plugin and the
+application:
+
+| Method | Purpose |
+|---|---|
+| `main_window()` | Main window pointer |
+| `CurrentTrack()` / `PositionMs()` / `IsPlaying()` | Read playback state |
+| `SeekToMs()` | Seek the player |
+| `AddMenu(title)` | Add a custom menu to the menu bar |
+| `AddDockWidget(...)` / `RemoveDockWidget(...)` | Add/remove dock widgets (the main carrier for plugin UI) |
+| `DataDirectory()` / `ApplicationDirectory()` | Data / application directory |
+
+#### ABI stability promise
+
+Plugins keep working across versions because of these rules:
+
+1. **The interface only grows** — virtual functions in `strawberryplugin.h` are
+   **never removed, reordered or re-signed**; new capabilities are appended at
+   the end
+2. **The IID is versioned** — the `1.0` in
+   `org.strawberrymusicplayer.StrawberryPlugin/1.0` is the interface version.
+   Only a breaking change bumps it to `/2.0`, at which point old plugins are
+   reported as incompatible instead of crashing
+3. **Plugins do not link against the application** — they only see the abstract
+   interface; host capabilities are injected at runtime through
+   `StrawberryPluginHost`
+4. **Use `Application*` sparingly** — it exposes internal types and is the part
+   most likely to change with upstream. **Prefer `StrawberryPluginHost`**, which
+   exists for exactly this purpose
+
+> ⚠️ **Historical note**: builds 1 and 2 used `Initialize(Application*)`; build 3
+> onwards uses `Initialize(Application*, StrawberryPluginHost*)`. Under the x64
+> calling convention old plugins still load (the extra argument is ignored) but
+> they **do not receive the host**, so `AddMenu` / `AddDockWidget` are
+> unavailable. Rebuild plugins that were compiled against the old header.
+
+#### Building a plugin
+
+```bash
+cmake -S . -B build -G Ninja \
+      -DCMAKE_PREFIX_PATH="<Qt6 CMake dir>" \
+      -DSTRAWBERRY_PLUGIN_SDK="<SDK include dir>"
+cmake --build build
+```
+
+The resulting `myplugin.dll` goes into the `plugins\` directory.
+
+> A plugin's Qt version, compiler and CRT must match the application, otherwise
+> it fails to load. The current build is **Qt 6.12.1 + MinGW-w64 GCC 16.2
+> (UCRT64)**.
+
 New features can be added as plugins without recompiling Strawberry itself.
+
+**Design points**: a plugin that fails to load is only logged and never blocks
+startup; a missing `plugins\` directory is not an error.
 
 ---
 
