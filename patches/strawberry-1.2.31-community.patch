@@ -1,18 +1,19 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 8e5b398..3899099 100644
+index 8e5b398..874415b 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -497,6 +497,9 @@ set(SOURCES
+@@ -497,6 +497,10 @@ set(SOURCES
    src/core/jsonbaserequest.cpp
    src/core/oauthenticator.cpp
    src/core/appearance.cpp
 +  src/core/fontsettings.cpp
 +  src/plugins/pluginmanager.cpp
 +  src/plugins/pluginmanagerdialog.cpp
++  src/plugins/pluginhost.cpp
  
    src/utilities/strutils.cpp
    src/utilities/envutils.cpp
-@@ -903,6 +906,10 @@ set(HEADERS
+@@ -903,6 +907,11 @@ set(HEADERS
    src/core/jsonbaserequest.h
    src/core/oauthenticator.h
    src/core/appearance.h
@@ -20,6 +21,7 @@ index 8e5b398..3899099 100644
 +  src/plugins/strawberryplugin.h
 +  src/plugins/pluginmanager.h
 +  src/plugins/pluginmanagerdialog.h
++  src/plugins/pluginhost.h
  
    src/credentialsmanager/credentialsmanager.h
    src/credentialsmanager/credentialsreply.h
@@ -508,8 +510,25 @@ index 0000000..eb9c9a3
 +}  // namespace FontSettings
 +
 +#endif  // FONTSETTINGS_H
+diff --git a/src/core/player.cpp b/src/core/player.cpp
+index 06a6d0c..2127de5 100644
+--- a/src/core/player.cpp
++++ b/src/core/player.cpp
+@@ -756,7 +756,11 @@ void Player::SetVolumeFromEngine(const uint volume) {
+   if (new_volume != volume_) {
+     volume_ = new_volume;
+     Q_EMIT VolumeChanged(new_volume);
+-    timer_save_volume_->start();
++    // Deliberately do NOT start the save timer here. The engine reports volume
++    // changes for its own reasons too (pipeline creation on startup, fade in/out,
++    // audio device switches), and persisting those turned transient levels into
++    // the stored preference - which is why the volume appeared to reset on every
++    // launch. Only a change the user actually made is written to the settings.
+   }
+ 
+ }
 diff --git a/src/main.cpp b/src/main.cpp
-index 35c4f62..b841044 100644
+index 35c4f62..89e5c92 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -75,6 +75,7 @@
@@ -520,7 +539,7 @@ index 35c4f62..b841044 100644
  
  #include "utilities/envutils.h"
  #include "utilities/styleutils.h"
-@@ -106,9 +107,14 @@
+@@ -106,9 +107,15 @@
  #include "core/commandlineoptions.h"
  #include "core/networkproxyfactory.h"
  
@@ -532,10 +551,11 @@ index 35c4f62..b841044 100644
  #include "core/mainwindow.h"
 +#include "plugins/pluginmanager.h"
 +#include "plugins/pluginmanagerdialog.h"
++#include "plugins/pluginhost.h"
  
  #ifdef Q_OS_MACOS
  #  include "systemtrayicon/macsystemtrayicon.h"
-@@ -175,10 +181,13 @@ int main(int argc, char *argv[]) {
+@@ -175,10 +182,13 @@ int main(int argc, char *argv[]) {
        if (options.is_empty()) {
          qLog(Info) << "Strawberry is already running - activating existing window (1)";
        }
@@ -552,7 +572,7 @@ index 35c4f62..b841044 100644
      }
    }
  
-@@ -205,6 +214,13 @@ int main(int argc, char *argv[]) {
+@@ -205,6 +215,13 @@ int main(int argc, char *argv[]) {
  
    QApplication a(argc, argv);
  
@@ -566,7 +586,7 @@ index 35c4f62..b841044 100644
  #ifdef Q_OS_LINUX
    if (Utilities::IsWSL()) {
      const QString message = u"Strawberry is not supported when running under the Windows Subsystem for Linux (WSL). Please use the native Windows version instead."_s;
-@@ -219,10 +235,12 @@ int main(int argc, char *argv[]) {
+@@ -219,10 +236,12 @@ int main(int argc, char *argv[]) {
      if (options.is_empty()) {
        qLog(Info) << "Strawberry is already running - activating existing window (2)";
      }
@@ -582,14 +602,15 @@ index 35c4f62..b841044 100644
    }
  
    QThread::currentThread()->setObjectName(u"Main"_s);
-@@ -398,6 +416,20 @@ int main(int argc, char *argv[]) {
+@@ -398,6 +417,21 @@ int main(int argc, char *argv[]) {
                 options,
                 default_style);
  
 +  // Load plugins once the main window exists, so they can add UI if they want to.
 +  // A plugin that fails to load is logged and skipped, it never blocks startup.
++  PluginHostImpl plugin_host(&app, &w);
 +  PluginManager plugin_manager;
-+  plugin_manager.LoadPlugins(&app);
++  plugin_manager.LoadPlugins(&app, &plugin_host);
 +
 +  // Plugin entry point in the UI: a "Plugins" menu with the plugin manager.
 +  if (QMenuBar *menu_bar = w.findChild<QMenuBar *>()) {
@@ -628,9 +649,245 @@ index f285f4d..919a01e 100644
    setHeader(header_);
    header_->setSectionsMovable(true);
    header_->setFirstSectionMovable(true);
+diff --git a/src/plugins/pluginhost.cpp b/src/plugins/pluginhost.cpp
+new file mode 100644
+index 0000000..255db5e
+--- /dev/null
++++ b/src/plugins/pluginhost.cpp
+@@ -0,0 +1,159 @@
++/*
++ * Strawberry Music Player
++ * Copyright 2026, Jonas Kvinge <jonas@jkvinge.net>
++ *
++ * Strawberry is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * Strawberry is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++#include "config.h"
++
++#include <QCoreApplication>
++#include <QDir>
++#include <QDockWidget>
++#include <QMainWindow>
++#include <QMenu>
++#include <QMenuBar>
++#include <QWidget>
++
++#include "core/application.h"
++#include "core/mainwindow.h"
++#include "core/player.h"
++#include "core/song.h"
++#include "core/standardpaths.h"
++#include "engine/enginebase.h"
++#include "playlist/playlistitem.h"
++#include "constants/timeconstants.h"
++
++#include "pluginhost.h"
++
++using namespace Qt::Literals::StringLiterals;
++
++PluginHostImpl::PluginHostImpl(Application *app, MainWindow *window)
++    : app_(app), window_(window) {}
++
++PluginHostImpl::~PluginHostImpl() = default;
++
++QMainWindow *PluginHostImpl::main_window() {
++  return window_;
++}
++
++StrawberryTrackInfo PluginHostImpl::CurrentTrack() const {
++
++  StrawberryTrackInfo info;
++
++  if (!app_ || !app_->player()) {
++    return info;
++  }
++
++  const PlaylistItemPtr item = app_->player()->GetCurrentItem();
++  if (!item) {
++    return info;
++  }
++
++  const Song song = item->EffectiveMetadata();
++
++  info.id = song.id();
++  info.title = song.title();
++  info.artist = song.artist();
++  info.album = song.album();
++  info.file_path = song.url().toLocalFile();
++  info.length_ms = song.length_nanosec() / kNsecPerMsec;
++  info.has_embedded_lyrics = !song.lyrics().isEmpty();
++
++  return info;
++
++}
++
++qint64 PluginHostImpl::PositionMs() const {
++
++  if (!app_ || !app_->player() || !app_->player()->engine()) {
++    return 0;
++  }
++
++  return app_->player()->engine()->position_nanosec() / kNsecPerMsec;
++
++}
++
++bool PluginHostImpl::IsPlaying() const {
++
++  if (!app_ || !app_->player() || !app_->player()->engine()) {
++    return false;
++  }
++
++  return app_->player()->engine()->state() == EngineBase::State::Playing;
++
++}
++
++void PluginHostImpl::SeekToMs(const qint64 position_ms) {
++
++  if (!app_ || !app_->player() || !app_->player()->engine() || position_ms < 0) {
++    return;
++  }
++
++  app_->player()->engine()->Seek(static_cast<quint64>(position_ms) * kNsecPerMsec);
++
++}
++
++QMenu *PluginHostImpl::AddMenu(const QString &title) {
++
++  if (menus_.contains(title)) {
++    return menus_.value(title);
++  }
++
++  QMenuBar *menu_bar = window_->menuBar();
++  if (!menu_bar) {
++    return nullptr;
++  }
++
++  QMenu *menu = menu_bar->addMenu(title);
++  menus_.insert(title, menu);
++  return menu;
++
++}
++
++QDockWidget *PluginHostImpl::AddDockWidget(const QString &title, QWidget *content, Qt::DockWidgetArea area) {
++
++  QDockWidget *dock = new QDockWidget(title, window_);
++  dock->setObjectName(u"PluginDock_"_s + title);
++  dock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
++  dock->setWidget(content);
++  window_->addDockWidget(area, dock);
++
++  return dock;
++
++}
++
++void PluginHostImpl::RemoveDockWidget(QDockWidget *dock) {
++
++  if (!dock) {
++    return;
++  }
++
++  window_->removeDockWidget(dock);
++  delete dock;
++
++}
++
++QString PluginHostImpl::DataDirectory() const {
++
++  const QString path = StandardPaths::WritableLocation(StandardPaths::StandardLocation::AppDataLocation);
++  QDir().mkpath(path);
++  return path;
++
++}
++
++QString PluginHostImpl::ApplicationDirectory() const {
++  return QCoreApplication::applicationDirPath();
++}
+diff --git a/src/plugins/pluginhost.h b/src/plugins/pluginhost.h
+new file mode 100644
+index 0000000..ee8e938
+--- /dev/null
++++ b/src/plugins/pluginhost.h
+@@ -0,0 +1,65 @@
++/*
++ * Strawberry Music Player
++ * Copyright 2026, Jonas Kvinge <jonas@jkvinge.net>
++ *
++ * Strawberry is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * Strawberry is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++#ifndef PLUGINHOST_H
++#define PLUGINHOST_H
++
++#include "config.h"
++
++#include <QHash>
++#include <QString>
++
++#include "strawberryplugin.h"
++
++class Application;
++class MainWindow;
++class QMenu;
++class QDockWidget;
++class QWidget;
++
++/**
++ * Implementation of StrawberryPluginHost handed to every plugin at startup.
++ *
++ * The class is a thin, ABI-stable facade over Application/MainWindow: a plugin
++ * DLL only sees the virtual functions declared in strawberryplugin.h and never
++ * has to link against Strawberry itself.
++ */
++class PluginHostImpl : public StrawberryPluginHost {
++ public:
++  PluginHostImpl(Application *app, MainWindow *window);
++  ~PluginHostImpl() override;
++
++  QMainWindow *main_window() override;
++  StrawberryTrackInfo CurrentTrack() const override;
++  qint64 PositionMs() const override;
++  bool IsPlaying() const override;
++  void SeekToMs(const qint64 position_ms) override;
++  QMenu *AddMenu(const QString &title) override;
++  QDockWidget *AddDockWidget(const QString &title, QWidget *content, Qt::DockWidgetArea area) override;
++  void RemoveDockWidget(QDockWidget *dock) override;
++  QString DataDirectory() const override;
++  QString ApplicationDirectory() const override;
++
++ private:
++  Application *app_;
++  MainWindow *window_;
++  QHash<QString, QMenu *> menus_;
++};
++
++#endif  // PLUGINHOST_H
 diff --git a/src/plugins/pluginmanager.cpp b/src/plugins/pluginmanager.cpp
 new file mode 100644
-index 0000000..8b4b22b
+index 0000000..2c31645
 --- /dev/null
 +++ b/src/plugins/pluginmanager.cpp
 @@ -0,0 +1,131 @@
@@ -680,7 +937,7 @@ index 0000000..8b4b22b
 +  return QCoreApplication::applicationDirPath() + QLatin1StringView("/plugins");
 +}
 +
-+int PluginManager::LoadPlugins(Application *app) {
++int PluginManager::LoadPlugins(Application *app, StrawberryPluginHost *host) {
 +
 +  const QDir dir(PluginDirectory());
 +  if (!dir.exists()) {
@@ -720,7 +977,7 @@ index 0000000..8b4b22b
 +    entry.description = plugin->Description();
 +    entry.version = plugin->Version();
 +
-+    if (!plugin->Initialize(app)) {
++    if (!plugin->Initialize(app, host)) {
 +      entry.error = u"Plugin refused to initialise."_s;
 +      qLog(Error) << "Plugin" << entry.filename << "refused to initialise.";
 +      loader->unload();
@@ -767,10 +1024,10 @@ index 0000000..8b4b22b
 +}
 diff --git a/src/plugins/pluginmanager.h b/src/plugins/pluginmanager.h
 new file mode 100644
-index 0000000..5f9c6b4
+index 0000000..953c92c
 --- /dev/null
 +++ b/src/plugins/pluginmanager.h
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,74 @@
 +/*
 + * Strawberry Music Player
 + * Copyright 2026, Jonas Kvinge <jonas@jkvinge.net>
@@ -802,6 +1059,7 @@ index 0000000..5f9c6b4
 +class QPluginLoader;
 +class Application;
 +class StrawberryPlugin;
++class StrawberryPluginHost;
 +
 +/**
 + * Loads plugins from the "plugins" directory next to strawberry.exe.
@@ -828,7 +1086,7 @@ index 0000000..5f9c6b4
 +
 +  /// Scans the plugins directory and initialises every plugin it finds.
 +  /// Returns how many plugins ended up loaded.
-+  int LoadPlugins(Application *app);
++  int LoadPlugins(Application *app, StrawberryPluginHost *host);
 +
 +  /// Shuts down and unloads everything. Safe to call more than once.
 +  void UnloadPlugins();
@@ -983,10 +1241,10 @@ index 0000000..74c806f
 +#endif  // PLUGINMANAGERDIALOG_H
 diff --git a/src/plugins/strawberryplugin.h b/src/plugins/strawberryplugin.h
 new file mode 100644
-index 0000000..2d9a4be
+index 0000000..c3cfe48
 --- /dev/null
 +++ b/src/plugins/strawberryplugin.h
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,152 @@
 +/*
 + * Strawberry Music Player
 + * Copyright 2026, Jonas Kvinge <jonas@jkvinge.net>
@@ -1010,18 +1268,84 @@ index 0000000..2d9a4be
 +#define STRAWBERRYPLUGIN_H
 +
 +#include <QtPlugin>
++#include <Qt>
 +#include <QString>
 +
 +class Application;
 +class QWidget;
++class QMainWindow;
++class QMenu;
++class QDockWidget;
++
++/// Snapshot of the track that is currently loaded in the player.
++struct StrawberryTrackInfo {
++  qint64 id = -1;
++  QString title;
++  QString artist;
++  QString album;
++  /// Absolute path of the local media file, empty for streams and remote tracks.
++  QString file_path;
++  /// Track length in milliseconds, 0 when unknown.
++  qint64 length_ms = 0;
++  /// True when the song metadata already contains embedded (unsynchronized) lyrics.
++  bool has_embedded_lyrics = false;
++};
++
++/**
++ * Stable, C++-ABI-safe bridge between a plugin DLL and the player.
++ *
++ * Everything a plugin needs from the application goes through this pure
++ * virtual interface, so a plugin never has to link against Strawberry's
++ * symbols.  Qt classes (QString/QWidget/QMenu/...) are safe to pass because
++ * both sides use the Qt DLLs shipped next to strawberry.exe.
++ *
++ * All methods must be called from the GUI thread.
++ */
++class StrawberryPluginHost
++{
++ public:
++  virtual ~StrawberryPluginHost() = default;
++
++  /// Version of this host interface. Plugins can refuse to initialise when it is too old.
++  virtual int api_version() const { return 1; }
++
++  /// Main application window, for plugins that need to parent widgets or menus.
++  virtual QMainWindow *main_window() = 0;
++
++  /// Metadata and local file path of the track currently loaded in the player.
++  virtual StrawberryTrackInfo CurrentTrack() const = 0;
++
++  /// Playback position of the current track in milliseconds.
++  virtual qint64 PositionMs() const = 0;
++
++  /// True while audio is actually playing (not paused or stopped).
++  virtual bool IsPlaying() const = 0;
++
++  /// Seek the current track to \a position_ms milliseconds.
++  virtual void SeekToMs(const qint64 position_ms) = 0;
++
++  /// Add (or return the existing) top-level menu with \a title to the menu bar.
++  virtual QMenu *AddMenu(const QString &title) = 0;
++
++  /// Wrap \a content into a dock widget attached to the main window.
++  virtual QDockWidget *AddDockWidget(const QString &title, QWidget *content, Qt::DockWidgetArea area) = 0;
++
++  /// Remove and delete a dock widget previously returned by AddDockWidget().
++  virtual void RemoveDockWidget(QDockWidget *dock) = 0;
++
++  /// Per-user writable data directory (the same one Strawberry uses for its database).
++  virtual QString DataDirectory() const = 0;
++
++  /// Directory containing strawberry.exe.
++  virtual QString ApplicationDirectory() const = 0;
++};
 +
 +/**
 + * Interface every Strawberry plugin must implement.
 + *
 + * A plugin is a shared library dropped into the "plugins" directory next to
 + * strawberry.exe. Strawberry scans that directory at startup and hands each
-+ * plugin an Application pointer, so new features can be added without
-+ * rebuilding Strawberry itself.
++ * plugin the Application pointer and a StrawberryPluginHost bridge.
 + *
 + * A minimal plugin looks like this:
 + *
@@ -1035,7 +1359,7 @@ index 0000000..2d9a4be
 + *     QString Name() const override        { return QStringLiteral("My plugin"); }
 + *     QString Description() const override { return QStringLiteral("What it does."); }
 + *     QString Version() const override     { return QStringLiteral("1.0"); }
-+ *     bool Initialize(Application *app) override { Q_UNUSED(app); return true; }
++ *     bool Initialize(Application *app, StrawberryPluginHost *host) override { Q_UNUSED(app); Q_UNUSED(host); return true; }
 + *     void Shutdown() override             {}
 + *   };
 + *
@@ -1058,7 +1382,7 @@ index 0000000..2d9a4be
 +
 +  /// Called once after the main window has been created.
 +  /// Return false to make Strawberry unload the plugin again.
-+  virtual bool Initialize(Application *app) = 0;
++  virtual bool Initialize(Application *app, StrawberryPluginHost *host) = 0;
 +
 +  /// Called before shutdown, after the plugin has been marked inactive.
 +  virtual void Shutdown() = 0;

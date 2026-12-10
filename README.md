@@ -21,8 +21,24 @@ Strawberry 是一款面向音乐收藏者与发烧友的开源音乐播放器和
 |---|---|
 | `StrawberrySetup-1.2.31-win64.exe` | **安装版** —— 装到用户目录，带开始菜单/桌面快捷方式和卸载器，**不需要管理员权限** |
 | `Strawberry-1.2.31-win64-portable.zip` | **绿色版** —— 解压即用，不做任何系统改动 |
+| `strawberry-lyrics-plugin-1.0.0.zip` | **歌词显示插件** —— 源码 + DLL + 命令行 + 宿主补丁，见[歌词显示插件](#歌词显示插件-strawberry-lyrics-100) |
 
 两个包都包含完整的运行时（Qt6、GStreamer 及解码插件）、中文界面翻译，以及内置字体。
+
+## 更新记录
+
+### build 2（2026-12-10）
+
+- **修复电台无法播放**：补充了 AAC 解码（`libgstfaad`，基于 faad2）与流媒体协议支持（HLS / DASH / Smooth Streaming）。之前缺少这些插件，大量 AAC、`.m3u8` 电台流无法解码。新增组件均为 GPL-2.0-or-later / LGPL-2.1-or-later，与 GPLv3 兼容；`fdk-aac`、`faac` 仍然不含（协议不兼容）
+- **修复音量等设置留存**：引擎会因管道初始化、淡入淡出、音频设备切换等原因上报音量变化，原逻辑把这些**临时值**也当成用户设置存了下来，导致每次启动音量都回到一个奇怪的低值。现在只有用户主动调整的音量才会被持久化
+- **可执行文件已自签名**：使用自签名代码签名证书（`CN=Strawberry Community Build`），可减少 SmartScreen 的未知发布者提示。证书是自签的，**不是受公开信任的证书**；如需完全消除提示，请自行把 `strawberry-community.cer` 导入"受信任的根证书颁发机构"与"受信任的发布者"
+
+### build 1（2026-12-08）
+
+首个公开构建。
+
+---
+
 
 ---
 
@@ -98,6 +114,7 @@ MiSans 与 HarmonyOS Sans 官方下载页需要交互流程，此处使用第三
 | `data/style/strawberry.css` | 修正资源 URL 少斜杠、`background-repeat: none` 非法值，修复**草莓背景图不显示** |
 | `src/constants/mainwindowsettings.h` | 赞助提示默认不再弹出 |
 | `src/plugins/*`（新增） | **插件系统**：接口 + 加载器 + 「插件 → 插件管理器」菜单 |
+| `src/plugins/pluginhost.*`（新增）+ `strawberryplugin.h` / `pluginmanager.*` / `main.cpp` / `CMakeLists.txt` | **歌词插件宿主 API**：`StrawberryPluginHost` 向插件 DLL 暴露当前歌曲、播放位置、seek、菜单与 dock，插件无需链接/导出 exe 符号 |
 
 字体采用 Qt 的 `QFont::setFamilies()` 回退链实现**中西文分别指定**，**不修改字重**，不会把常规体合成为伪粗体。
 
@@ -128,14 +145,31 @@ class MyPlugin : public QObject, public StrawberryPlugin {
   QString Name() const override        { return QStringLiteral("我的插件"); }
   QString Description() const override { return QStringLiteral("它做什么。"); }
   QString Version() const override     { return QStringLiteral("1.0"); }
-  bool Initialize(Application *app) override { Q_UNUSED(app); return true; }
+  bool Initialize(Application *app, StrawberryPluginHost *host) override { Q_UNUSED(app); Q_UNUSED(host); return true; }
   void Shutdown() override             {}
 };
 ```
 
 **设计要点**：插件加载失败只记日志、**绝不阻塞主程序启动**；`plugins\` 目录不存在也不报错。菜单「插件 → 插件管理器」可查看已加载插件与状态。
 
-新增功能做成插件即可，无需重新编译 Strawberry 本体。
+新增功能做成插件即可。纯 UI 插件无需重新编译本体；需要读取播放状态的插件使用宿主接口 `StrawberryPluginHost`（本构建已包含，见 `patches/lyrics-host/`）。
+
+#### 歌词显示插件 `strawberry-lyrics` 1.0.0
+
+本构建附带一个完整的歌词插件：
+
+- 读取内嵌歌词（ID3v2 `USLT`/`SYLT`、Vorbis/APE/MP4/ASF `LYRICS`）与同名 `.lrc`；
+- 标准 LRC、增强 LRC `<mm:ss.xx>` 逐字、网易云/酷狗式行内逐字时间戳 `[00:00.205]唯[00:00.437]一`；
+- 双语/翻译按时间戳合并，翻译按钮一键显示/隐藏；
+- 副屏桌面歌词：半透明、置顶、逐字扫色、可拖动缩放、锁定（鼠标穿透）；
+- 窗口内嵌歌词面板（菜单「歌词 → 显示歌词面板」，默认关闭，不占主屏）；
+- 字号、歌词偏移、点击行跳转、滚轮浏览、`Ctrl+Alt+D/L/T` 快捷键；
+- 命令行查看器 `strawberry-lyrics-cli.exe`（`--all`、`--time`、`--live`）。
+
+安装：关闭 Strawberry，解压 `strawberry-lyrics-plugin-1.0.0.zip`，运行 `install.ps1`。
+默认只在副屏自动显示歌词，**不会自动占用主屏**；单屏用户可在菜单里手动打开面板或窗口。
+
+源码、宿主补丁和致谢见 zip 内的 `README.md` / `CREDITS.md` / `host-patch/`。
 
 ---
 

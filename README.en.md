@@ -31,6 +31,34 @@ upstream source tarball, together with a number of local improvements (see
 Both packages include the full runtime (Qt 6, GStreamer and the decoder
 plugins), the Simplified Chinese translation, and bundled fonts.
 
+## Changelog
+
+### build 2 (2026-12-10)
+
+- **Fixed radio streams that would not play**: added AAC decoding
+  (`libgstfaad`, based on faad2) and streaming protocol support (HLS / DASH /
+  Smooth Streaming). These plugins were missing, so a large number of AAC and
+  `.m3u8` stations could not be decoded. All additions are
+  GPL-2.0-or-later / LGPL-2.1-or-later and therefore GPLv3-compatible;
+  `fdk-aac` and `faac` are still excluded (incompatible licences)
+- **Fixed persistence of volume and similar settings**: the engine reports
+  volume changes for its own reasons (pipeline creation, fades, audio device
+  switches) and the old logic persisted those **transient** values as if they
+  were user settings, which made the volume come back at an odd low value on
+  every launch. Now only a change the user actually made is stored
+- **The executables are now self-signed** with a self-signed code signing
+  certificate (`CN=Strawberry Community Build`), which reduces SmartScreen's
+  unknown-publisher prompt. The certificate is **not publicly trusted**; to
+  remove the prompt entirely, import `strawberry-community.cer` into
+  "Trusted Root Certification Authorities" and "Trusted Publishers"
+
+### build 1 (2026-12-08)
+
+First public build.
+
+---
+
+
 ---
 
 ## ⚠️ Notes (please read)

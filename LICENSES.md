@@ -37,6 +37,7 @@ Strawberry 本体为 **GPL-3.0-or-later**。本构建链接/捆绑的第三方�
 | 组件 | 版本 | 许可证 | 备注 |
 |---|---|---|---|
 | Strawberry | 1.2.31 | **GPL-3.0-or-later** | 本体 |
+| strawberry-lyrics（歌词插件） | 1.0.0 | **GPL-3.0-or-later** | 独立 zip 分发，未打包进主安装包 |
 | FFTW | 3.3.11 | GPL-2.0-or-later | 可用于 GPL-3 组合 |
 | libcdio | 2.4.0 | GPL-3.0-or-later | |
 | FLAC | 1.5.0 | BSD-3-Clause AND GPL-2.0-or-later | |
