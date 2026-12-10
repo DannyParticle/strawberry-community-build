@@ -511,10 +511,44 @@ index 0000000..eb9c9a3
 +
 +#endif  // FONTSETTINGS_H
 diff --git a/src/core/player.cpp b/src/core/player.cpp
-index 06a6d0c..2127de5 100644
+index 06a6d0c..cf76a74 100644
 --- a/src/core/player.cpp
 +++ b/src/core/player.cpp
-@@ -756,7 +756,11 @@ void Player::SetVolumeFromEngine(const uint volume) {
+@@ -93,6 +93,7 @@ Player::Player(const SharedPtr<TaskManager> task_manager, const SharedPtr<UrlHan
+       last_state_(EngineBase::State::Empty),
+       nb_errors_received_(0),
+       volume_(100),
++      volume_pref_(100),
+       last_pressed_previous_(QDateTime::currentDateTime()),
+       continue_on_error_(false),
+       greyout_(true),
+@@ -181,6 +182,7 @@ void Player::LoadVolume() {
+   const uint volume = s.value(kVolume, 100).toUInt();
+   s.endGroup();
+ 
++  volume_pref_ = volume;
+   SetVolume(volume);
+ 
+ }
+@@ -189,7 +191,8 @@ void Player::SaveVolume() {
+ 
+   Settings s;
+   s.beginGroup(kSettingsGroup);
+-  s.setValue(kVolume, volume_);
++  // Persist what the user chose, not whatever the engine last reported.
++  s.setValue(kVolume, volume_pref_);
+   s.endGroup();
+ 
+ }
+@@ -740,6 +743,7 @@ void Player::SetVolumeFromSlider(const int value) {
+   const uint volume = static_cast<uint>(qBound(0, value, 100));
+   if (volume != volume_) {
+     volume_ = volume;
++    volume_pref_ = volume;
+     engine_->SetVolume(volume);
+     Q_EMIT VolumeChanged(volume);
+     timer_save_volume_->start();
+@@ -756,7 +760,11 @@ void Player::SetVolumeFromEngine(const uint volume) {
    if (new_volume != volume_) {
      volume_ = new_volume;
      Q_EMIT VolumeChanged(new_volume);
@@ -527,6 +561,67 @@ index 06a6d0c..2127de5 100644
    }
  
  }
+@@ -770,6 +778,7 @@ void Player::SetVolume(const uint volume) {
+   const uint new_volume = qBound(0U, volume, 100U);
+   if (new_volume != volume_) {
+     volume_ = new_volume;
++    volume_pref_ = new_volume;
+     engine_->SetVolume(new_volume);
+     Q_EMIT VolumeChanged(new_volume);
+     timer_save_volume_->start();
+diff --git a/src/core/player.h b/src/core/player.h
+index 6993f1c..ef52db3 100644
+--- a/src/core/player.h
++++ b/src/core/player.h
+@@ -163,6 +163,11 @@ class Player : public PlayerInterface {
+ 
+   QList<QUrl> loading_async_;
+   uint volume_;
++  // The volume the user actually chose. Kept separate from volume_ because the
++  // engine reports its own volume for reasons that have nothing to do with the
++  // user (pipeline creation, fades, audio device switches). Only this value is
++  // persisted, otherwise those transient levels overwrite the preference.
++  uint volume_pref_;
+   QDateTime last_pressed_previous_;
+ 
+   bool continue_on_error_;
+diff --git a/src/engine/gststartup.cpp b/src/engine/gststartup.cpp
+index 2003791..00f0e65 100644
+--- a/src/engine/gststartup.cpp
++++ b/src/engine/gststartup.cpp
+@@ -123,6 +123,32 @@ void SetEnvironment() {
+     qLog(Error) << "GIO module path not found";
+   }
+ 
++  // glib-networking needs more than the module to do TLS:
++  //  - GSettings schemas, otherwise the proxy resolver aborts the process
++  //  - a CA bundle / p11-kit trust module, otherwise every HTTPS stream fails
++  //    with "Failed to load system trust store" and GStreamer reports
++  //    "Internal data stream error / streaming stopped, reason error (-5)".
++  // Everything is looked up next to the executable and only set when present,
++  // so a system-wide installation keeps using its own paths.
++  const QString gsettings_dir = plugin_root_path + u"/share/glib-2.0/schemas"_s;
++  if (QFile::exists(gsettings_dir + u"/gschemas.compiled"_s)) {
++    qLog(Debug) << "Setting GSettings schema dir to" << gsettings_dir;
++    Utilities::SetEnv("GSETTINGS_SCHEMA_DIR", gsettings_dir);
++  }
++
++  const QString ca_bundle = plugin_root_path + u"/ca-bundle.crt"_s;
++  if (QFile::exists(ca_bundle)) {
++    qLog(Debug) << "Setting CA bundle to" << ca_bundle;
++    Utilities::SetEnv("SSL_CERT_FILE", ca_bundle);
++    Utilities::SetEnv("CURL_CA_BUNDLE", ca_bundle);
++  }
++
++  const QString pkcs11_modules = plugin_root_path + u"/lib/pkcs11"_s;
++  if (QDir(pkcs11_modules).exists()) {
++    qLog(Debug) << "Setting p11-kit module path to" << pkcs11_modules;
++    Utilities::SetEnv("P11_KIT_MODULE_PATH", pkcs11_modules);
++  }
++
+   if (!gst_plugin_scanner.isEmpty()) {
+     if (QFile::exists(gst_plugin_scanner)) {
+       qLog(Debug) << "Setting GStreamer plugin scanner to" << gst_plugin_scanner;
 diff --git a/src/main.cpp b/src/main.cpp
 index 35c4f62..89e5c92 100644
 --- a/src/main.cpp
