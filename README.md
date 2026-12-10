@@ -21,9 +21,10 @@ Strawberry 是一款面向音乐收藏者与发烧友的开源音乐播放器和
 |---|---|
 | `StrawberrySetup-1.2.31-win64.exe` | **安装版** —— 装到用户目录，带开始菜单/桌面快捷方式和卸载器，**不需要管理员权限** |
 | `Strawberry-1.2.31-win64-portable.zip` | **绿色版** —— 解压即用，不做任何系统改动 |
-| `strawberry-lyrics-plugin-1.0.0.zip` | **歌词显示插件** —— 源码 + DLL + 命令行 + 宿主补丁，见[歌词显示插件](#歌词显示插件-strawberry-lyrics-100) |
 
 两个包都包含完整的运行时（Qt6、GStreamer 及解码插件）、中文界面翻译，以及内置字体。
+
+> **插件单独分发**，不在上述包内。插件开发材料见 [strawberry-plugin-sdk](https://github.com/DannyParticle/strawberry-plugin-sdk)。
 
 ## 更新记录
 
