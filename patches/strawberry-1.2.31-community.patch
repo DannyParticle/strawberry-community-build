@@ -746,10 +746,10 @@ index f285f4d..919a01e 100644
    header_->setFirstSectionMovable(true);
 diff --git a/src/plugins/pluginhost.cpp b/src/plugins/pluginhost.cpp
 new file mode 100644
-index 0000000..255db5e
+index 0000000..3e599aa
 --- /dev/null
 +++ b/src/plugins/pluginhost.cpp
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,360 @@
 +/*
 + * Strawberry Music Player
 + * Copyright 2026, Jonas Kvinge <jonas@jkvinge.net>
@@ -785,12 +785,33 @@ index 0000000..255db5e
 +#include "core/song.h"
 +#include "core/standardpaths.h"
 +#include "engine/enginebase.h"
++#include "playlist/playlist.h"
 +#include "playlist/playlistitem.h"
++#include "playlist/playlistmanager.h"
 +#include "constants/timeconstants.h"
 +
 +#include "pluginhost.h"
 +
 +using namespace Qt::Literals::StringLiterals;
++
++namespace {
++
++// Copies the Song fields a plugin can see into the plugin-facing struct.
++// This is the single place where the mapping lives, so CurrentTrack() and
++// QueueItemAt() can never drift apart.
++void FillTrackInfo(const Song &song, StrawberryTrackInfo *info) {
++
++  info->id = song.id();
++  info->title = song.title();
++  info->artist = song.artist();
++  info->album = song.album();
++  info->file_path = song.url().toLocalFile();
++  info->length_ms = song.length_nanosec() / kNsecPerMsec;
++  info->has_embedded_lyrics = !song.lyrics().isEmpty();
++
++}
++
++}  // namespace
 +
 +PluginHostImpl::PluginHostImpl(Application *app, MainWindow *window)
 +    : app_(app), window_(window) {}
@@ -816,13 +837,7 @@ index 0000000..255db5e
 +
 +  const Song song = item->EffectiveMetadata();
 +
-+  info.id = song.id();
-+  info.title = song.title();
-+  info.artist = song.artist();
-+  info.album = song.album();
-+  info.file_path = song.url().toLocalFile();
-+  info.length_ms = song.length_nanosec() / kNsecPerMsec;
-+  info.has_embedded_lyrics = !song.lyrics().isEmpty();
++  FillTrackInfo(song, &info);
 +
 +  return info;
 +
@@ -900,8 +915,12 @@ index 0000000..255db5e
 +
 +QString PluginHostImpl::DataDirectory() const {
 +
-+  const QString path = StandardPaths::WritableLocation(StandardPaths::StandardLocation::AppDataLocation);
++  // Must match where the application keeps its own data (Database,
++  // IconLoader, cover art all use AppLocalDataLocation), otherwise a plugin
++  // would scatter its files into a completely unrelated directory.
++  const QString path = StandardPaths::WritableLocation(StandardPaths::StandardLocation::AppLocalDataLocation);
 +  QDir().mkpath(path);
++
 +  return path;
 +
 +}
@@ -909,12 +928,194 @@ index 0000000..255db5e
 +QString PluginHostImpl::ApplicationDirectory() const {
 +  return QCoreApplication::applicationDirPath();
 +}
++
++// ===========================================================================
++// Interface version 2: playback control, volume and current playlist.
++// ===========================================================================
++
++Playlist *PluginHostImpl::CurrentPlaylist() const {
++
++  if (!app_ || !app_->playlist_manager()) {
++    return nullptr;
++  }
++
++  return app_->playlist_manager()->current();
++
++}
++
++void PluginHostImpl::PlayPause() {
++
++  if (!app_ || !app_->player()) {
++    return;
++  }
++
++  app_->player()->PlayPause();
++
++}
++
++void PluginHostImpl::Play() {
++
++  if (!app_ || !app_->player()) {
++    return;
++  }
++
++  app_->player()->Play();
++
++}
++
++void PluginHostImpl::Pause() {
++
++  if (!app_ || !app_->player()) {
++    return;
++  }
++
++  app_->player()->Pause();
++
++}
++
++void PluginHostImpl::Stop() {
++
++  if (!app_ || !app_->player()) {
++    return;
++  }
++
++  app_->player()->Stop();
++
++}
++
++void PluginHostImpl::Next() {
++
++  if (!app_ || !app_->player()) {
++    return;
++  }
++
++  app_->player()->Next();
++
++}
++
++void PluginHostImpl::Previous() {
++
++  if (!app_ || !app_->player()) {
++    return;
++  }
++
++  app_->player()->Previous();
++
++}
++
++int PluginHostImpl::Volume() const {
++
++  if (!app_ || !app_->player()) {
++    return 0;
++  }
++
++  return static_cast<int>(app_->player()->GetVolume());
++
++}
++
++void PluginHostImpl::SetVolume(const int volume) {
++
++  if (!app_ || !app_->player()) {
++    return;
++  }
++
++  app_->player()->SetVolume(static_cast<uint>(qBound(0, volume, 100)));
++
++}
++
++bool PluginHostImpl::IsMuted() const {
++
++  if (!app_ || !app_->player()) {
++    return false;
++  }
++
++  return app_->player()->is_muted();
++
++}
++
++void PluginHostImpl::SetMuted(const bool muted) {
++
++  if (!app_ || !app_->player()) {
++    return;
++  }
++
++  // Player::Mute() toggles, so only call it when the state actually differs.
++  if (app_->player()->is_muted() != muted) {
++    app_->player()->Mute();
++  }
++
++}
++
++int PluginHostImpl::QueueCount() const {
++
++  Playlist *playlist = CurrentPlaylist();
++
++  return playlist ? playlist->rowCount() : 0;
++
++}
++
++int PluginHostImpl::QueueCurrentIndex() const {
++
++  Playlist *playlist = CurrentPlaylist();
++
++  if (!playlist) {
++    return -1;
++  }
++
++  const int row = playlist->current_row();
++
++  return row >= 0 && row < playlist->rowCount() ? row : -1;
++
++}
++
++bool PluginHostImpl::QueueItemAt(const int index, StrawberryTrackInfo *out) const {
++
++  if (!out) {
++    return false;
++  }
++
++  *out = StrawberryTrackInfo();
++
++  Playlist *playlist = CurrentPlaylist();
++
++  // Playlist::item_at() indexes the list directly, so check the bounds first.
++  if (!playlist || !playlist->has_item_at(index)) {
++    return false;
++  }
++
++  const PlaylistItemPtr item = playlist->item_at(index);
++
++  if (!item) {
++    return false;
++  }
++
++  FillTrackInfo(item->EffectiveMetadata(), out);
++
++  return true;
++
++}
++
++void PluginHostImpl::PlayQueueIndex(const int index) {
++
++  if (!app_ || !app_->player()) {
++    return;
++  }
++
++  Playlist *playlist = CurrentPlaylist();
++
++  if (!playlist || !playlist->has_item_at(index)) {
++    return;
++  }
++
++  app_->player()->PlayAt(index, false, 0, EngineBase::TrackChangeFlags(EngineBase::TrackChangeType::Manual), Playlist::AutoScroll::Always, false);
++
++}
 diff --git a/src/plugins/pluginhost.h b/src/plugins/pluginhost.h
 new file mode 100644
-index 0000000..ee8e938
+index 0000000..70cc8cc
 --- /dev/null
 +++ b/src/plugins/pluginhost.h
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,85 @@
 +/*
 + * Strawberry Music Player
 + * Copyright 2026, Jonas Kvinge <jonas@jkvinge.net>
@@ -946,6 +1147,7 @@ index 0000000..ee8e938
 +
 +class Application;
 +class MainWindow;
++class Playlist;
 +class QMenu;
 +class QDockWidget;
 +class QWidget;
@@ -973,7 +1175,26 @@ index 0000000..ee8e938
 +  QString DataDirectory() const override;
 +  QString ApplicationDirectory() const override;
 +
++  // Interface version 2.
++  void PlayPause() override;
++  void Play() override;
++  void Pause() override;
++  void Stop() override;
++  void Next() override;
++  void Previous() override;
++  int Volume() const override;
++  void SetVolume(const int volume) override;
++  bool IsMuted() const override;
++  void SetMuted(const bool muted) override;
++  int QueueCount() const override;
++  int QueueCurrentIndex() const override;
++  bool QueueItemAt(const int index, StrawberryTrackInfo *out) const override;
++  void PlayQueueIndex(const int index) override;
++
 + private:
++  /// Playlist currently shown in the player, or nullptr when there is none.
++  Playlist *CurrentPlaylist() const;
++
 +  Application *app_;
 +  MainWindow *window_;
 +  QHash<QString, QMenu *> menus_;
@@ -1336,10 +1557,10 @@ index 0000000..74c806f
 +#endif  // PLUGINMANAGERDIALOG_H
 diff --git a/src/plugins/strawberryplugin.h b/src/plugins/strawberryplugin.h
 new file mode 100644
-index 0000000..c3cfe48
+index 0000000..26a44cb
 --- /dev/null
 +++ b/src/plugins/strawberryplugin.h
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,224 @@
 +/*
 + * Strawberry Music Player
 + * Copyright 2026, Jonas Kvinge <jonas@jkvinge.net>
@@ -1401,8 +1622,16 @@ index 0000000..c3cfe48
 + public:
 +  virtual ~StrawberryPluginHost() = default;
 +
-+  /// Version of this host interface. Plugins can refuse to initialise when it is too old.
-+  virtual int api_version() const { return 1; }
++  /**
++   * Version of this host interface. Plugins can refuse to initialise when it
++   * is too old.
++   *
++   * Version history:
++   *   1 - initial interface: track info, position, seek, menus, dock widgets.
++   *   2 - playback control, volume/mute and current-playlist access appended
++   *       at the end of the class. Nothing from version 1 changed.
++   */
++  virtual int api_version() const { return 2; }
 +
 +  /// Main application window, for plugins that need to parent widgets or menus.
 +  virtual QMainWindow *main_window() = 0;
@@ -1428,11 +1657,75 @@ index 0000000..c3cfe48
 +  /// Remove and delete a dock widget previously returned by AddDockWidget().
 +  virtual void RemoveDockWidget(QDockWidget *dock) = 0;
 +
-+  /// Per-user writable data directory (the same one Strawberry uses for its database).
++  /// Per-user writable data directory - the same directory the application uses
++  /// for its database. Plugins should create their own subdirectory in here.
 +  virtual QString DataDirectory() const = 0;
 +
 +  /// Directory containing strawberry.exe.
 +  virtual QString ApplicationDirectory() const = 0;
++
++  // ==========================================================================
++  // Interface version 2 - appended after every version 1 function.
++  //
++  // Do not reorder or remove anything above this line: the vtable order is the
++  // ABI. New functions always go at the very bottom of the class.
++  //
++  // The defaults below are no-ops so a plugin built against this header still
++  // links and behaves predictably against a host that only implements part of
++  // them. A real host overrides all of them.
++  // ==========================================================================
++
++  /// Toggle between playing and paused. Starts playback when stopped.
++  virtual void PlayPause() {}
++
++  /// Start or resume playback of the currently loaded track.
++  virtual void Play() {}
++
++  /// Pause playback, keeping the current position.
++  virtual void Pause() {}
++
++  /// Stop playback.
++  virtual void Stop() {}
++
++  /// Skip forward to the next track in the current playlist.
++  virtual void Next() {}
++
++  /// Go back to the previous track in the current playlist.
++  virtual void Previous() {}
++
++  /// Current output volume, 0-100.
++  virtual int Volume() const { return 0; }
++
++  /// Set the output volume, 0-100. Out-of-range values are clamped by the host.
++  virtual void SetVolume(const int volume) { Q_UNUSED(volume) }
++
++  /// True when the player is currently muted.
++  virtual bool IsMuted() const { return false; }
++
++  /// Mute or unmute the player. Idempotent, unlike Player::Mute().
++  virtual void SetMuted(const bool muted) { Q_UNUSED(muted) }
++
++  /// Number of tracks in the playlist currently shown in the player.
++  virtual int QueueCount() const { return 0; }
++
++  /// Row of the playlist that is playing, or -1 when nothing is loaded.
++  virtual int QueueCurrentIndex() const { return -1; }
++
++  /**
++   * Read one playlist row into \a out.
++   *
++   * Returns false when \a index is out of range or \a out is null. Only the
++   * fields of StrawberryTrackInfo are written, so this stays compatible even
++   * if the struct grows in a later version.
++   */
++  virtual bool QueueItemAt(const int index, StrawberryTrackInfo *out) const {
++    Q_UNUSED(index)
++    Q_UNUSED(out)
++    return false;
++  }
++
++  /// Start playing the playlist row \a index.
++  virtual void PlayQueueIndex(const int index) { Q_UNUSED(index) }
 +};
 +
 +/**
