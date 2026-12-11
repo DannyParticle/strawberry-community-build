@@ -41,8 +41,8 @@ ShowUninstDetails show
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
 
-LangString MSG_PORTABLE ${LANG_SIMPCHINESE} "这是社区构建版，未经过数字签名，首次启动时 SmartScreen 可能会提示，点「仍要运行」即可。"
-LangString MSG_PORTABLE ${LANG_ENGLISH}      "This is an unsigned community build. SmartScreen may prompt on first launch; choose Run anyway."
+LangString MSG_PORTABLE ${LANG_SIMPCHINESE} "这是非官方社区构建版，已用自签名证书签名。自签名证书不受公开信任，未导入证书前 SmartScreen 仍可能提示，点「仍要运行」即可。"
+LangString MSG_PORTABLE ${LANG_ENGLISH}      "Unofficial community build, code-signed with a self-signed certificate. That certificate is not publicly trusted, so SmartScreen may still prompt until you import it; choose Run anyway."
 
 Section "Install" SecInstall
 

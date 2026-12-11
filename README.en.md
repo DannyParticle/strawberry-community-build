@@ -33,6 +33,47 @@ plugins), the Simplified Chinese translation, and bundled fonts.
 
 ## Changelog
 
+### build 4 (2026-12-11)
+
+- **Plugin interface v2.** `StrawberryPluginHost` gained 14 virtual functions,
+  all **appended after** the existing ones: transport control
+  (`PlayPause/Play/Pause/Stop/Next/Previous`), volume and mute
+  (`Volume/SetVolume/IsMuted/SetMuted`), and current-playlist access
+  (`QueueCount/QueueCurrentIndex/QueueItemAt/PlayQueueIndex`). `api_version()`
+  returns `2`. Nothing existing moved, so **plugins built for build 3 keep
+  working unchanged**, the lyrics plugin included. See the [plugin
+  section](#plugins) for the ABI promises.
+- **`DataDirectory()` fixed.** It returned a path under `AppData\Roaming`, but
+  the application keeps its database, cover art and caches under
+  `AppData\LocalLow`. A plugin that followed the documentation wrote into a
+  directory nothing else reads. It now returns the directory the application
+  actually uses.
+- **The source patch was broken, now fixed.** `patches/
+  strawberry-1.2.31-community.patch` had CRLF endings while every file it
+  patches uses LF, so `git apply` failed on all 24 files — meaning **nobody
+  could rebuild from source the way the README describes** before build 4. It
+  is now stored with LF, and verified by applying it to a clean 1.2.31 tree:
+  all 24 files reproduce byte-for-byte.
+- **Plugin development moved to its own repository:**
+  <https://github.com/DannyParticle/strawberry-plugin-sdk> — interface header,
+  example plugin, build template.
+
+### build 3 (2026-12-10)
+
+- **HTTPS streaming and radio fixed (the important one).** Every HTTPS stream
+  failed with `Internal data stream error / streaming stopped, reason error
+  (-5)` because the GIO TLS trust store could not be loaded. The packages now
+  ship the GIO TLS modules, the GnuTLS runtime, the p11-kit trust module, a CA
+  bundle and compiled GSettings schemas, and the engine points at them.
+  Previously only plain-HTTP radio worked.
+- **Full GStreamer plugin set.** The complete gst-plugins-bad bundle is
+  included (`faac`/`fdkaac` excepted), so MPEG-TS demuxing, HLS, DASH and
+  Smooth Streaming work.
+- **Volume persistence tightened again:** values the engine reports for its own
+  reasons are no longer saved as if the user had chosen them.
+- The lyrics plugin host moved out of this repository and is distributed
+  separately.
+
 ### build 2 (2026-12-10)
 
 - **Fixed radio streams that would not play**: added AAC decoding
@@ -63,16 +104,25 @@ First public build.
 
 ## ⚠️ Notes (please read)
 
-### 1. Not code-signed — SmartScreen will warn
+### 1. Self-signed certificate — SmartScreen will still warn
 
-The build is **not code-signed**. On first launch Windows Defender SmartScreen
-shows "Windows protected your PC"; choose **Run anyway**.
+The executables **are code-signed**, with a self-signed certificate
+(`CN=Strawberry Community Build`). A self-signed certificate is **not publicly
+trusted**, so on a machine that has never imported it, Windows Defender
+SmartScreen still shows "Windows protected your PC"; choose **Run anyway**.
 
-This is normal for any self-built unsigned software and does not indicate a
-problem. If it bothers you, you can sign the binary locally and add the
-certificate to Trusted Publishers, or adjust "Check apps and files" in Windows
-Security — **at the cost of Windows no longer warning about other unknown
-software, so weigh that yourself**.
+To remove the prompt entirely, import `strawberry-community.cer` from the
+repository root into **both** Trusted Root Certification Authorities and
+Trusted Publishers:
+
+```powershell
+certutil -addstore -user -f Root               strawberry-community.cer
+certutil -addstore -user -f TrustedPublisher   strawberry-community.cer
+```
+
+Alternatively you can turn off "Check apps and files" in Windows Security —
+**at the cost of Windows no longer warning about other unknown software, so
+weigh that yourself**.
 
 ### 2. This is a self-built version — judge the risk yourself
 

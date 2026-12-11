@@ -28,6 +28,20 @@ Strawberry 是一款面向音乐收藏者与发烧友的开源音乐播放器和
 
 ## 更新记录
 
+### build 4（2026-12-11）
+
+- **插件接口升到 v2**：`StrawberryPluginHost` 在**类末尾追加** 14 个虚函数——播放/暂停/上一首/下一首、音量与静音的读写、播放队列的读取与按行播放，`api_version()` 返回 `2`。已有的虚函数一个都没动，所以**为 build 3 编译的插件原样继续工作**（含歌词插件）。细节与 ABI 承诺见[插件](#插件)
+- **修复 `DataDirectory()`**：原来返回 `AppData\Roaming\...`，但主程序自己的数据库、专辑封面、GIO 缓存都在 `AppData\LocalLow\...`。插件按文档把数据存进去，会落在一个主程序根本不看的目录里。现在两者一致
+- **源码补丁修好了**：仓库里的 `patches/strawberry-1.2.31-community.patch` 一直是 CRLF 而源文件是 LF，`git apply` 时 24 个文件**全部失败**——也就是说在 build 4 之前，**没人能照 README 从源码重建**。已重写为 LF，并实测：从 GitHub 拉下来的补丁 `git apply` 后 24/24 文件逐字节一致
+- **插件文档独立成库**：接口头文件、示例插件、构建模板移到 <https://github.com/DannyParticle/strawberry-plugin-sdk>，本仓库只保留补丁与打包脚本
+
+### build 3（2026-12-10）
+
+- **修复 HTTPS 流媒体与电台（关键修复）**：所有 HTTPS 流报 `Internal data stream error / streaming stopped, reason error (-5)`，根因是 GIO 的 TLS 信任库无法加载。现在随包提供 GIO TLS 模块、GnuTLS 运行时、p11-kit 信任模块、CA bundle 和编译好的 GSettings schema，引擎启动时指向它们。在此之前只有明文 HTTP 电台能播
+- **补全 GStreamer 插件**：现在包含完整的 gst-plugins-bad 插件集（`faac`/`fdkaac` 除外），MPEG-TS 解复用、HLS、DASH、Smooth Streaming 均可工作
+- **音量持久化再收紧**：引擎因管道创建、淡入淡出、设备切换而自行上报的音量变化，不再被当成用户设置保存
+- 歌词插件宿主移出本仓库，改为独立项目分发
+
 ### build 2（2026-12-10）
 
 - **修复电台无法播放**：补充了 AAC 解码（`libgstfaad`，基于 faad2）与流媒体协议支持（HLS / DASH / Smooth Streaming）。之前缺少这些插件，大量 AAC、`.m3u8` 电台流无法解码。新增组件均为 GPL-2.0-or-later / LGPL-2.1-or-later，与 GPLv3 兼容；`fdk-aac`、`faac` 仍然不含（协议不兼容）
@@ -41,15 +55,20 @@ Strawberry 是一款面向音乐收藏者与发烧友的开源音乐播放器和
 ---
 
 
----
-
 ## ⚠️ 注意事项（请务必阅读）
 
-### 1. 没有数字签名，SmartScreen 会弹框
+### 1. 自签名证书，SmartScreen 仍会弹框
 
-编译产物**没有代码签名证书**。首次双击时 Windows Defender SmartScreen 会显示「Windows 已保护你的电脑」，点 **「仍要运行」** 即可。
+可执行文件**已用自签名证书签名**（`CN=Strawberry Community Build`）。但自签名证书**不受公开信任**，所以在没导入过证书的机器上，SmartScreen 依然会显示「Windows 已保护你的电脑」，点 **「仍要运行」** 即可。
 
-这是**所有自编译未签名软件的正常现象**，不代表程序有问题。如果你介意，可以在本地自签名并把证书加入「受信任的发布者」，或在 Windows 安全中心调整「检查应用和文件」设置（**代价是系统对其他未知软件也不再拦截，请自行权衡**）。
+想彻底消除提示：把仓库根目录的 `strawberry-community.cer` 导入「受信任的根证书颁发机构」**和**「受信任的发布者」两个位置：
+
+```powershell
+certutil -addstore -user -f Root               strawberry-community.cer
+certutil -addstore -user -f TrustedPublisher   strawberry-community.cer
+```
+
+也可以在 Windows 安全中心整体关闭「检查应用和文件」，**代价是系统对其他未知软件也不再拦截，请自行权衡**。
 
 ### 2. 这是自编译版本，请自行判断风险
 
